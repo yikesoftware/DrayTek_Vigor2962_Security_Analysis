@@ -28,6 +28,16 @@ cause and one crash site, not two findings.
 The trigger has two forms: a controlled precise write (`N=1..1462` bytes at
 `head+2176`) and a `uint16` wrap that bypasses the `v5` length guard, allowing
 `L=65515` and a single-datagram write end of `head+65763` (about 63 KB OOB).
+
+For exploitation, the **precise mode is the relevant primitive**: a constructed
+payload (`F1=64`, `T1=1964`, second-fragment offset `1944`, `PAD!` prefix) fixes
+the controlled OOB start at `head+2176`, and `--oob-len N` selects exactly
+`N=1..1462` fully controlled bytes with no `uint16` wrap and no source OOB read
+(§4.2). Overflow length and content are therefore stable relative to the first
+mbuf, enabling targeted corruption of adjacent pktmbuf metadata subject to pool
+layout/grooming. PoCs: [`poc/poc_natt_precise_oob.py`](poc/poc_natt_precise_oob.py),
+[`poc/poc_gre_precise_oob.py`](poc/poc_gre_precise_oob.py).
+
 With normal in-flight TX mbufs (created by ordinary LAN→WAN forwarding traffic),
 one `maxctrl` NAT-T datagram crashes `dray_dpdk`: monitor logs `Process Die`,
 LAN management goes offline, WAN80 may stay reachable; power cycle recovers. RCE
@@ -150,6 +160,27 @@ contains `L` actual bytes. Buffer geometry: `data_off=208`, data room
 Wrap examples: `maxlen` `v5=(uint16)(208+1486+65515-128)=1545`; `maxctrl`
 `v5=5`; `large` `v5=565`. Collector end must not wrap (`first_end+L≤65535`), so
 `T2` is tuned per mode. Max single-datagram copy end is `head+65763`.
+
+**Precise OOB control.** [`poc/poc_natt_precise_oob.py`](poc/poc_natt_precise_oob.py)
+and [`poc/poc_gre_precise_oob.py`](poc/poc_gre_precise_oob.py) turn the overflow
+into a deterministic relative write:
+
+```text
+F1=64, T1=1964 -> first_end=1944 (8-byte aligned), dest=head+2172
+second offset=1944; payload=PAD! + N controlled bytes; T2=20+N+4; L=N+4
+N=1..1462 (second frame=38+N<=1500); v5=134+N<=1596 (<0x800, no wrap)
+OOB bytes: head+2176 .. head+2176+N-1, all attacker-controlled
+copy end: head+2176+N; max N=1462 -> head+3638
+```
+
+`T1=1964` places `dest` four bytes before the data-room end; the `PAD!` prefix
+fills `head+2172..2175`, so the first controlled OOB byte lands exactly at
+`head+2176`. The second fragment supplies all `L=N+4` source bytes, so the copy
+uses no source OOB read and no wrap; `--oob-len N` sets the exact overflow length
+(1..1462). This is the exploit-relevant primitive for corrupting adjacent
+pktmbuf metadata (e.g. `mbuf->next`), though absolute target placement still
+depends on pool layout and grooming. Wrap modes trade content control for reach
+up to ~63 KB.
 
 ### 4.3 Crash mechanism
 
