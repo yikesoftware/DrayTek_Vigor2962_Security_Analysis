@@ -1,0 +1,5 @@
+* text=auto
+*.png binary
+*.jpg binary
+*.core binary
+*.pcap binary
