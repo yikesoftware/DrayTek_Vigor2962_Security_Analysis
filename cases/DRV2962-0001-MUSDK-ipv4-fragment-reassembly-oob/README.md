@@ -264,8 +264,8 @@ use GDB for crash validation.
    checking the load; no OOB loop is used.
 4. Power-cycle to recover; LAN ping replies again. A cold boot may set RTC to
    2000, which does not affect the result.
-5. Device-side `Process Die`/core records are supporting evidence only; no CLI
-   access is required for the acceptance check.
+5. Device-side `Process Die`/core records are supporting evidence only; no
+   device-side access is required for the acceptance check.
 
 ### 5.5 Emulation boundary
 
