@@ -1,0 +1,10 @@
+# Vigor2962 4.4.6.4 dray_dpdk Process Die records collected during validation
+# (excerpt from /app/core/errorDetectedTimeLog; only records cited in this case)
+# The device RTC resets to 2000 after a cold power cycle; 20000101_000042 is a
+# 4.4.6.4 run after such a power cycle.
+20261224_074608_00005821_00008862_dpdk_dies_Process Die
+20261224_091907_00005821_00008862_dpdk_dies_Process Die
+20261224_092800_00005821_00008862_dpdk_dies_Process Die
+20000101_000042_00005821_00008862_dpdk_dies_Process Die
+20261224_094748_00005821_00008862_dpdk_dies_Process Die
+20261224_095614_00005821_00008862_dpdk_dies_Process Die

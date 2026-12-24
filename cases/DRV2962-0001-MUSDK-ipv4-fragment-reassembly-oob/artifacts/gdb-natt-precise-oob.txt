@@ -1,0 +1,30 @@
+# 4.4.6.4 real-device GDB capture: NAT-T precise OOB (N=64)
+# Probe: NAT-T UDP/4500 default path; one controlled-precise fragment datagram
+# Binary: dray_dpdk 4.4.6.4 (md5 6ad56a7fa8207212f6a60a7b72ef9ae3)
+# Breakpoint: memcpy call 0x4a31d0, return 0x4a31d4; N=64 -> len=68
+# Head buffer: dest=0x100ab007c; dest+4=head+2176=0x100ab0080; marker "NATT_VERIFY!"
+# The inferior was detached after the readback; no crash in this run.
+#
+Hardware assisted breakpoint 1 at 0x4a31d0
+
+Thread 1 "dray_dpdk" hit Breakpoint 1, 0x00000000004a31d0 in M_ipv4_do_reassembly ()
+HIT x0(dest)=0x100ab007c x1(src)=0x1007e28e4 x2(len)=68
+0x100ab0080:	0x0000000000000000	0x0000000000000000
+0x100ab0090:	0x0000000000000000	0x0000000000000000
+0x100ab00a0:	0x0000000000000000	0x0000000100ab0ae8
+0x100ab00b0:	0x0000000100394280	0x0000000041ab00c0
+0x1007e28e8:	0x5245565f5454414e	0x4545454521594649
+0x1007e28f8:	0x4545454545454545	0x4545454545454545
+0x1007e2908:	0x4545454545454545	0x4545454545454545
+0x1007e2918:	0x4545454545454545	0x4545454545454545
+Hardware assisted breakpoint 2 at 0x4a31d4
+
+Thread 1 "dray_dpdk" hit Breakpoint 2, 0x00000000004a31d4 in M_ipv4_do_reassembly ()
+AFTER memcpy
+0x100ab0080:	0x5245565f5454414e	0x4545454521594649
+0x100ab0090:	0x4545454545454545	0x4545454545454545
+0x100ab00a0:	0x4545454545454545	0x4545454545454545
+0x100ab00b0:	0x4545454545454545	0x4545454545454545
+0x100ab0080:	0x4e	0x41	0x54	0x54	0x5f	0x56	0x45	0x52
+0x100ab0088:	0x49	0x46	0x59	0x21	0x45	0x45	0x45	0x45
+[Inferior 1 (process 1462) detached]

@@ -1,0 +1,30 @@
+# 4.4.6.4 real-device GDB capture: GRE precise OOB (N=1462, maximum controlled)
+# Entry: IPv4 proto 47 + GRE protocol 0x880b; one controlled-precise fragment datagram
+# Binary: dray_dpdk 4.4.6.4 (md5 6ad56a7fa8207212f6a60a7b72ef9ae3)
+# Breakpoint: memcpy call 0x4a31d0, return 0x4a31d4; N=1462 -> len=1466
+# Head buffer: dest=0x100ae347c; dest+4=head+2176=0x100ae3480; marker "GRE_V1462!"
+# The inferior was detached after the readback; no crash in this run.
+#
+Hardware assisted breakpoint 1 at 0x4a31d0
+
+Thread 1 "dray_dpdk" hit Breakpoint 1, 0x00000000004a31d0 in M_ipv4_do_reassembly ()
+HIT x0(dest)=0x100ae347c x1(src)=0x100ae3724 x2(len)=1466
+0x100ae3480:	0x0000000000000000	0x0000000000000000
+0x100ae3490:	0x0000000000000000	0x0000000000000000
+0x100ae34a0:	0x0000000000000000	0x0000000100ae3ee8
+0x100ae34b0:	0x0000000100394280	0x0000000041ae34c0
+0x100ae3728:	0x363431565f455247	0x4545454545452132
+0x100ae3738:	0x4545454545454545	0x4545454545454545
+0x100ae3748:	0x4545454545454545	0x4545454545454545
+0x100ae3758:	0x4545454545454545	0x4545454545454545
+Hardware assisted breakpoint 2 at 0x4a31d4
+
+Thread 1 "dray_dpdk" hit Breakpoint 2, 0x00000000004a31d4 in M_ipv4_do_reassembly ()
+AFTER memcpy
+0x100ae3480:	0x363431565f455247	0x4545454545452132
+0x100ae3490:	0x4545454545454545	0x4545454545454545
+0x100ae34a0:	0x4545454545454545	0x4545454545454545
+0x100ae34b0:	0x4545454545454545	0x4545454545454545
+0x100ae3480:	0x47	0x52	0x45	0x5f	0x56	0x31	0x34	0x36
+0x100ae3488:	0x32	0x21	0x45	0x45	0x45	0x45	0x45	0x45
+[Inferior 1 (process 1462) detached]

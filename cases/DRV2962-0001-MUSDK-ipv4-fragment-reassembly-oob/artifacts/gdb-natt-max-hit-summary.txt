@@ -1,0 +1,13 @@
+# 4.4.6.4 real-device GDB hits for maximum-overflow NAT-T modes
+# Breakpoint: hbreak *0x4a31d0 (M_ipv4_do_reassembly memcpy call site)
+# GDB commands used: hbreak 0x4a31d0; continue; print $x0/$x1/$x2
+# Addresses are per-run and vary; x2 is the memcpy length. Values below were
+# captured during the validation session from the public poc_natt_max_oob.py.
+#
+mode=maxlen   x0=0x100b1b2ec x1=0x100b1bd24 x2=65515   # 16-bit maximum length
+mode=maxctrl  x0=0x10091b0fc x1=0x100625524 x2=63975   # maximum write reach
+#
+# Repro command (safe on a disposable lab device; does not itself crash when idle):
+#   sudo python3 ../poc/poc_natt_max_oob.py <wan-iface> --mode maxlen
+#   sudo python3 ../poc/poc_natt_max_oob.py <wan-iface> --mode maxctrl
+#
