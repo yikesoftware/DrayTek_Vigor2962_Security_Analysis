@@ -15,6 +15,7 @@ firmware 4.4.6.4** (dray_dpdk md5 `6ad56a7fa8207212f6a60a7b72ef9ae3`).
 | `dray_dpdk-natt-single-crash.core.gz` | Gzip of the raw 4.4.6.4 NAT-T single-datagram crash core (35,106,816 B raw). |
 | `dray_dpdk-gre-single-crash.core.gz` | Gzip of the raw 4.4.6.4 GRE single-datagram crash core (35,106,816 B raw). |
 | `errorDetectedTimeLog-excerpt.txt` | Excerpt of 4.4.6.4 `dpdk_dies_Process Die` records from `/app/core/errorDetectedTimeLog`. |
+| `wan-only-validation.txt` | WAN-only grooming validation: ARP-load NAT-T crashes vs control, GRE misses, and plain IPv4/UDP, TCP SYN, HTTP load results. |
 | `SHA256SUMS` | SHA-256 for firmware/target binary, raw and compressed cores, and evidence text. |
 
 ## Decompressing the cores

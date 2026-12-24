@@ -1,0 +1,39 @@
+# WAN-only grooming validation — DRV2962-0001
+# Physical Vigor2962, firmware 4.4.6.4, default WAN configuration.
+# Trigger in all OOB runs: one NAT-T maxctrl datagram (T1=1580, T2=63995,
+# L=63975, copy_end=head+65763), preceded by 3000 benign WAN RX rotation frames.
+# LAN was used only as an ICMP ping observer (no LAN traffic load).
+# Local IPs/interfaces are intentionally replaced by placeholders.
+
+## WAN-only ARP request/reply load (current PoC default)
+# Load: ~20,000 ARP requests/s for 2.5 s to the DUT WAN IP; the DUT's normal ARP
+# replies are WAN TX traffic and keep in-flight TX mbufs in the shared pool.
+- NAT-T harness run 1: LAN ping lost after trigger; WAN80 still reachable.
+- NAT-T harness run 2: LAN ping lost after trigger; WAN80 not reachable.
+- NAT-T public `poc_natt_crash.py <TARGET_WAN_IP>`: LAN ping lost after trigger;
+  WAN80 not reachable; output reported `CRASH INDICATOR`.
+- Control (same ARP load, no OOB datagram): LAN ping stayed alive.
+- GRE public `poc_gre_crash.py <TARGET_WAN_IP>`: two WAN-only single runs missed
+  (`NO CRASH INDICATOR`, LAN alive). NAT-T is the recommended demo; GRE crash
+  evidence in this case comes from earlier LAN-groomed runs at the same
+  trigger/crash site.
+
+## Other WAN-side loads tested (no crash)
+- Plain inbound IPv4/UDP: 45,400 x 1400-byte UDP datagrams (~20k pps, 2.5 s) to
+  the DUT WAN IP, dropped by WAN firewall; + RX rotation + one OOB datagram:
+  LAN ping alive. Inbound dropped packets allocate RX mbufs only.
+- Raw TCP SYN flood to WAN port 80: 2,000 burst, 10k pps x 3 s, 30k pps x 3 s;
+  device returned SYN-ACKs, but + RX rotation + OOB did not crash in these runs.
+- Normal HTTP GET load: 24 concurrent sockets, 264 requests/responses
+  (39,600 response bytes) in 2.5 s + RX rotation + OOB: LAN ping alive.
+- WAN ICMP echo: no reply (WAN ping filtered); default WAN UDP services tested
+  gave no response, so no pure-IP ICMP/UDP request/reply load is available.
+- Default WAN inbound forwarding/DNAT is not present, so inbound plain IPv4 is
+  not forwarded to an egress and does not create WAN TX mbufs by itself.
+
+## Conclusion
+The single-datagram crash path needs in-flight WAN TX mbufs. Plain inbound
+IPv4/UDP packets that are dropped create only RX mbufs and did not crash the
+device. In the default configuration, benign WAN ARP request/reply traffic is
+the most reliable WAN-only TX-mbuf grooming source tested; TCP/HTTP WAN TX
+sources exist but were not sufficient in these tests.
