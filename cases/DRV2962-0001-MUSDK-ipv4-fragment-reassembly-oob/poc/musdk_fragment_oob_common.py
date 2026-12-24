@@ -631,7 +631,7 @@ def run_crash(entry: str):
         print("[*] WAN load: disabled (--wan-load none)")
     print(f"[*] WAN RX rotation: {args.rx_spray} benign frames from {args.spray_src_ip}; "
           f"trigger: ONE {entry.upper()} {args.mode} OOB datagram")
-    print("[*] No LAN traffic is generated; an optional LAN ping is observer-only.")
+    print("[*] No LAN traffic is generated; the LAN ping is observer-only.")
     if args.print_only:
         print("[*] --print-only: nothing sent, no WAN load started")
         return

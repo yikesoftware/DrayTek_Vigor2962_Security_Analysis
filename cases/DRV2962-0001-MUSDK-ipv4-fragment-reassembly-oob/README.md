@@ -111,8 +111,8 @@ Trimmed output (validation values replaced with placeholders):
 confirmation in §4.4), but turning it into a single-datagram crash requires an
 active in-flight WAN TX mbuf inside the overwritten range. ARP-only WAN grooming
 is therefore probabilistic: validation observed both persistent crashes and
-misses, and a fresh-clone audit missed initial attempts before a later attempt
-crashed persistently (`artifacts/third-party-repro-audit.txt`). If the script
+misses; a fresh-clone audit missed initial attempts and a post-fix first attempt
+before a later attempt crashed persistently (`artifacts/third-party-repro-audit.txt`). If the script
 prints `NO CRASH INDICATOR` or intermittent LAN replies: **power-cycle the DUT,
 re-check the current WAN IP, restart the observer, and rerun**; repeat a few
 attempts. A single lost ping is not a crash. NAT-T is the recommended demo; the

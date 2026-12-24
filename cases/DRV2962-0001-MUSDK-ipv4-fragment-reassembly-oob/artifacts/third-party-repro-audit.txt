@@ -79,3 +79,12 @@ via the WAN-only ARP-groomed crash PoC, but the WAN-only crash is probabilistic
 and may require several power-cycled attempts. Fresh-clone first-run success is
 not guaranteed. README and script detection were updated after this audit to
 state these prerequisites/caveats and to require persistent LAN loss.
+
+## Post-fix fresh-clone check (commit 9248486)
+- Pulled latest commit in the fresh clone and power-cycled the DUT.
+- Default README command with continuous LAN monitor: script reported
+  `3/3 replies` and `NO CRASH INDICATOR`; monitor logged 49/49 OK probes over the
+  observation window; WAN80 reachable; device alive.
+- Confirms that even with the updated multi-probe detector, a single fresh-clone
+  attempt can still miss; retries after a power cycle are required for the
+  WAN-only crash PoC. The OOB write itself remains deterministic.
