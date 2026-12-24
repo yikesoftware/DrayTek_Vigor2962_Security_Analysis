@@ -631,9 +631,9 @@ def run_crash(entry: str):
     if not args.no_lan_load:
         nets = _netns_list()
         if nets is None or args.lan_netns not in nets.split():
-            print(f"[-] netns '{args.lan_netns}' not found. Prepare the LAN client once "
-                  f"(README section 5.2), or run with --no-lan-load and generate normal "
-                  f"LAN->WAN forwarding load externally.")
+            print(f"[-] netns '{args.lan_netns}' not found. Use an existing LAN "
+                  f"client netns via --lan-netns, or run with --no-lan-load and "
+                  f"generate normal LAN->WAN forwarding load externally.")
             raise SystemExit(2)
         if not lan_gw:
             lan_gw = _netns_default_gw(args.lan_netns) or "192.168.1.1"
