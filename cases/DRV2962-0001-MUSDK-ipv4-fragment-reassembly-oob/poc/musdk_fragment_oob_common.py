@@ -544,6 +544,36 @@ def _netns_list():
         return None
 
 
+def _netns_default_gw(netns: str):
+    """Return the default gateway inside a netns, or None."""
+    try:
+        out = subprocess.check_output(
+            ["ip", "netns", "exec", netns, "ip", "route", "show", "default"],
+            text=True, stderr=subprocess.DEVNULL, timeout=3)
+    except Exception:
+        return None
+    for line in out.splitlines():
+        parts = line.split()
+        if "via" in parts:
+            try:
+                return parts[parts.index("via") + 1]
+            except IndexError:
+                pass
+    return None
+
+
+def ping_lan(netns: str, gw: str, timeout: int = 1) -> bool:
+    """ICMP ping from inside the LAN netns to the DUT LAN gateway."""
+    try:
+        res = subprocess.run(
+            ["ip", "netns", "exec", netns, "ping", "-c", "1", "-W", str(timeout), gw],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=timeout + 3)
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
 def run_crash(entry: str):
     parser = argparse.ArgumentParser(
         description=f"Vigor2962 MUSDK {entry.upper()} entry: single-script, "
@@ -554,6 +584,8 @@ def run_crash(entry: str):
     parser.add_argument("--marker", default=None)
     parser.add_argument("--lan-netns", default="lancli",
                         help="local netns holding the LAN-side normal load client (default: lancli)")
+    parser.add_argument("--lan-gw", default=None,
+                        help="DUT LAN IP used as ping indicator (default: auto from lancli default route)")
     parser.add_argument("--lan-dst", default=None,
                         help="WAN-side destination of the normal LAN->WAN load (default: auto source IP)")
     parser.add_argument("--lan-port", type=int, default=9999)
@@ -589,10 +621,13 @@ def run_crash(entry: str):
           f"trigger: ONE {entry.upper()} {args.mode} OOB datagram")
     print("[*] In-flight TX mbufs are created by normal LAN->WAN forwarding traffic; "
           "the OOB trigger itself is sent once.")
+    print("[*] Crash indicator: LAN ping to the DUT LAN IP should stop replying; "
+          "WAN-side ICMP/TCP may stay reachable.")
     if args.print_only:
         print("[*] --print-only: nothing sent, no LAN load started")
         return
 
+    lan_gw = args.lan_gw
     if not args.no_lan_load:
         nets = _netns_list()
         if nets is None or args.lan_netns not in nets.split():
@@ -600,6 +635,14 @@ def run_crash(entry: str):
                   f"(README section 5.2), or run with --no-lan-load and generate normal "
                   f"LAN->WAN forwarding load externally.")
             raise SystemExit(2)
+        if not lan_gw:
+            lan_gw = _netns_default_gw(args.lan_netns) or "192.168.1.1"
+        if not ping_lan(args.lan_netns, lan_gw):
+            print(f"[-] LAN ping baseline failed: {lan_gw} does not reply from netns "
+                  f"{args.lan_netns}. Fix the LAN client/gateway, or pass --lan-gw / "
+                  f"--no-lan-load.")
+            raise SystemExit(2)
+        print(f"[*] LAN ping baseline OK: {lan_gw} replies from netns {args.lan_netns}")
 
     stats = {"rx_pkts": 0, "rx_bytes": 0}
     stop = threading.Event()
@@ -652,14 +695,32 @@ def run_crash(entry: str):
         st.join(timeout=2)
     if lan is not None:
         try:
+            lan.terminate()
             lan.wait(timeout=2)
         except Exception:
             pass
+    crash_indicator = None
     if not args.no_lan_load:
         print(f"[+] LAN->WAN normal forwarded load received: "
               f"{stats['rx_pkts']} packets / {stats['rx_bytes']} bytes")
-    print("[+] Done. Expected on success: dray_dpdk 'Process Die' in "
-          "errorDetectedTimeLog, LAN unreachable; power-cycle to recover.")
+        crash_indicator = not ping_lan(args.lan_netns, lan_gw)
+        if crash_indicator:
+            print(f"[+] CRASH INDICATOR: LAN ping {lan_gw} stopped replying after trigger "
+                  f"(LAN management down). Power-cycle to recover.")
+        else:
+            print(f"[-] NO CRASH INDICATOR: LAN ping {lan_gw} still replies after trigger; "
+                  f"the single-datagram crash may have missed. Rerun once after checking "
+                  f"the normal LAN load.")
+    else:
+        print("[*] --no-lan-load: automatic LAN ping check skipped; use an external "
+              "LAN ping indicator to confirm the crash.")
+    if crash_indicator:
+        print("[+] Done: crash indicated by lost LAN ping.")
+    elif crash_indicator is False:
+        print("[+] Done: no crash confirmed by LAN ping.")
+    else:
+        print("[+] Done. Confirm the crash with an external LAN ping indicator "
+              "(e.g. ping the DUT LAN IP from the LAN client).")
 
 
 __all__ = ["build_fragments", "run_precise", "run_max", "run_crash"]

@@ -91,9 +91,9 @@ A copy-paste, one-command crash PoC is provided in [§3](#3-poc).
 - A power-cycle mechanism (smart switch/PDU or equivalent) is recommended:
   `dray_dpdk` processes are restarted by the device monitor after a crash, but
   LAN management remained offline in observed runs until power cycle.
-- Optional GDB/root access to the device's outer Linux is only needed to collect
-  the debugger/core evidence described in sections 3–5; it is not part of the
-  attack surface.
+- Optional device-side GDB/core access is only needed for the evidence in
+  §6; it is not required for acceptance validation (which uses the LAN ping
+  indicator) and is not part of the attack surface.
 
 ## 3. PoC
 
@@ -121,30 +121,70 @@ That is the complete trigger. The script automatically:
 - sends **exactly one** NAT-T `maxctrl` OOB datagram (two fragments,
   `T1=1580`, `T2=63995`, `L=63975`, write end `head+65763`).
 
-Expected output (trimmed from the validation run):
+Expected output (trimmed from the physical 4.4.6.4 validation run):
 
 ```text
+[*] Resolving 192.168.8.105 MAC via ARP on enp5s0 ...
 [*] target=192.168.8.105 iface=enp5s0 src=192.168.8.102 dst_mac=14:49:bc:a3:c4:a1
 [+] entry=natt mode=maxctrl ... memcpy_len=63975 v5_wrapped=5
+[*] LAN ping baseline OK: 192.168.1.1 replies from netns lancli
 [+] WAN RX ring rotation: 3000 benign UDP frames sent (payload 'Q')
-[+] Sent ONE OOB datagram mode=maxctrl ident=0xa6fb
-[+] LAN->WAN normal forwarded load received: 55861 packets / 78205400 bytes
-[+] Done. Expected on success: dray_dpdk 'Process Die' in errorDetectedTimeLog, LAN unreachable; power-cycle to recover.
+[+] Sent ONE OOB datagram mode=maxctrl ident=0xcfa7
+[+] LAN->WAN normal forwarded load received: 55873 packets / 78222200 bytes
+[+] CRASH INDICATOR: LAN ping 192.168.1.1 stopped replying after trigger (LAN management down). Power-cycle to recover.
+[+] Done: crash indicated by lost LAN ping.
 ```
 
-Expected device result on physical 4.4.6.4:
+**What the output lines mean**
 
-- LAN management becomes unreachable; WAN80 may stay reachable;
-- `/app/core/errorDetectedTimeLog` records `dpdk_dies_Process Die` and
-  `dray_dpdk` restarts with a new PID;
-- power-cycle the device to recover.
+| Output | Meaning |
+|---|---|
+| `[*] target=... iface=... src=... dst_mac=...` | Target WAN IP; auto-detected outgoing WAN interface; chosen source IPv4; auto-resolved target WAN MAC. |
+| `[*] Resolving ... MAC via ARP ...` | Neighbour cache miss; the script sent an ARP request. The line is omitted when the MAC is already cached. |
+| `[*] LAN ping baseline OK ...` | The DUT LAN gateway replied from the LAN netns before the trigger; this establishes the crash-indicator baseline. |
+| `[+] WAN RX ring rotation ...` | 3000 benign UDP frames (payload `'Q'`) were sent to rotate the WAN RX ring. This is normal traffic, not an exploit payload. |
+| `[+] Sent ONE OOB datagram ...` | Exactly one malicious two-fragment IPv4 datagram was sent; `ident` is its IPv4 identification field, `mode=maxctrl` is the maximum-write-reach geometry. |
+| `[+] LAN->WAN normal forwarded load received ...` | Normal LAN→WAN UDP traffic (payload `'Z'`, from the LAN netns) reached the WAN-side sink. It confirms in-flight TX mbufs were present. This is not exploit traffic. |
+| `[+] CRASH INDICATOR ...` | The LAN ping stopped replying after the trigger: the primary crash indicator. LAN management is down; power-cycle to recover. |
+| `[-] NO CRASH INDICATOR ...` | The LAN ping still replies: no crash on this run (the single-datagram placement can miss); check the normal load and rerun once. |
+| `[+] Done ...` | The script finished and reports the LAN-ping result (`crash indicated` / `no crash confirmed`). |
 
-Validated copy-paste run on physical 4.4.6.4: `Process Die` at
-`20261224_113608`, `dray_dpdk` PID 1462→2458, crash PC `0x7af300`. The single
-OOB datagram relies on normal in-flight TX mbufs; if a run misses, recover and
-run the same command again (no OOB loop inside the script).
+**How to confirm the crash (acceptance indicator)**
+
+- **Primary indicator: LAN ping stops.** The script automatically pings the DUT
+  LAN gateway from the LAN netns before and after the trigger and prints
+  `CRASH INDICATOR` or `NO CRASH INDICATOR`. You can also leave an independent
+  ping running in a second terminal before starting the PoC:
+
+  ```bash
+  # second terminal, running for the whole test
+  sudo ip netns exec lancli ping 192.168.1.1
+  ```
+
+  Replies should continue before the run and stop when `dray_dpdk` crashes; they
+  return after the power cycle. Use the DUT LAN management IP if it is not
+  `192.168.1.1`.
+- **Do not use WAN-side ping/TCP as the sole crash indicator.** WAN80
+  (`ping 192.168.8.105` / TCP 80) may remain reachable after the crash; LAN
+  management is the affected path.
+- If the script prints `NO CRASH INDICATOR` (or the second-terminal ping keeps
+  replying), the crash did not happen on that run; check that the normal LAN→WAN
+  load was active and rerun the same single-datagram command once after recovery.
+- **Power-cycle restores LAN**: after the cycle, LAN ping replies again. A cold
+  cycle may reset the device RTC to 2000; this does not affect the crash result.
+- Device-side monitor records (`Process Die`) and core dumps are **supporting
+  evidence** included under `artifacts/`; they are not required for acceptance
+  testing, and the crash check above uses only LAN reachability (no CLI access).
+
+Validated on physical 4.4.6.4: the one-command flow produced monitor
+`Process Die` records (for example `20261224_113608`, `dray_dpdk` PID
+1462→2458, crash PC `0x7af300`); the LAN-ping-indicator build was re-run and
+printed `CRASH INDICATOR`, with LAN ping failing and WAN80 still reachable.
+The OOB trigger is a single datagram; if a run misses, recover and run the same
+command again (there is no OOB loop in the script).
 
 `--print-only` previews geometry and plan without sending.
+
 
 ### 3.2 Other scripts
 
@@ -345,8 +385,8 @@ and `artifacts/gdb-natt-max-hit-summary.txt`.
   forwarding traffic. The traffic is ordinary default-config UDP forwarding to
   the WAN-side validation host address; it is not an exploit trigger.
 - **Power recovery:** smart switch/PDU recommended after a crash.
-- **Optional evidence access:** authorized outer-Linux shell/GDB for
-  `errorDetectedTimeLog`, core files, and GDB readback.
+- **Optional evidence access:** device-side debug/core collection for the
+  evidence in §6; not required for acceptance validation (LAN ping indicator).
 
 Firmware/target identity for this case:
 
@@ -390,10 +430,19 @@ sink on the WAN-side host and starts two UDP workers in the LAN netns; the
 LAN→WAN forwarding path of the DUT carries the load to the WAN-side sink. Verify
 that `ping 192.168.8.102` from `lancli` works before testing.
 
+Crash indicator: the crash script pings the DUT LAN gateway (auto-detected from
+the `lancli` default route, or `--lan-gw`) before and after the trigger. For an
+independent indicator, leave this running in a second terminal during the test:
+
+```bash
+sudo ip netns exec lancli ping 192.168.1.1
+```
+
 If an external LAN client will generate the forwarding load instead, pass
 `--no-lan-load` to the crash script and start that normal load yourself for the
 duration of the test; the script will still perform RX rotation and send one OOB
-datagram.
+datagram, but its automatic LAN ping check is skipped, so use the LAN ping
+indicator above (or an equivalent LAN-side ping) to confirm the crash.
 
 ### 5.3 Verify controlled OOB write (optional, GDB)
 
@@ -409,8 +458,9 @@ Expected: NAT-T/GRE precise `dest=head+2172`, `OOB_start=head+2176`,
 `memcpy_len=1466`, `controlled_oob=1462`; `maxctrl` `dest=head+1788`,
 `copy_end=head+65763`, `memcpy_len=63975`; `maxlen` `memcpy_len=65515`.
 
-2. On an authorized lab shell, attach GDB to `dray_dpdk` (AArch64) and set
-   hardware breakpoints at the `memcpy` call and return:
+2. On a lab system with authorized GDB/core access, attach GDB to
+   `dray_dpdk` (AArch64) and set hardware breakpoints at the `memcpy` call and
+   return:
 
 ```gdb
 hbreak *0x4a31d0
@@ -434,7 +484,8 @@ avoid pausing `dray_dpdk` heartbeat; do not use GDB for crash validation.
 
 ### 5.4 Single-datagram crash validation (recommended NAT-T entry)
 
-1. Confirm LAN/WAN baseline, firmware 4.4.6.4, and `dray_dpdk` alive.
+1. Confirm LAN/WAN baseline with a LAN ping (`sudo ip netns exec lancli ping -c1
+   192.168.1.1`) and check the target firmware is 4.4.6.4.
 2. Run the single-script crash PoC once:
 
 ```bash
@@ -444,44 +495,40 @@ sudo python3 poc/poc_natt_crash.py 192.168.8.105
 
 The script:
 
+- checks LAN ping baseline from `lancli` (fails fast if LAN is already down);
 - starts the normal LAN→WAN UDP forwarding load and its sink;
 - sends 3000 benign WAN RX UDP frames (`payload 'Q'`) to rotate the RX ring;
 - sends **one** NAT-T `maxctrl` OOB datagram (two fragments, `T1=1580`,
   `T2=63995`, `L=63975`, `copy_end=head+65763`);
-- exits after a short observation delay. It does not loop the OOB trigger.
+- stops the LAN load and pings the LAN gateway again, printing
+  `CRASH INDICATOR` or `NO CRASH INDICATOR`.
 
-`--print-only` shows the exact geometry and parameters without sending. For the
-GRE entry, use the same command with `poc_gre_crash.py`.
+It does not loop the OOB trigger. `--print-only` shows geometry/plan without
+sending. For the GRE entry, use the same command with `poc_gre_crash.py`.
 
-3. Observe the device:
+3. **Confirm the crash using the LAN ping indicator** (no CLI access needed):
 
-- LAN management becomes unreachable; WAN80 may still be reachable.
-- Device monitor logs `dpdk_dies_Process Die` and writes
-  `/app/core/dray_dpdk.core` (subject to `core_pattern`); `dray_dpdk` is restarted
-  with a new PID.
-- Typical evidence commands (authorized shell):
-
-```bash
-ps | grep dray_dpdk
-tail -n 20 /app/core/errorDetectedTimeLog
-ls -l /app/core
-md5sum /app/core/dray_dpdk.core
-```
-
-- In the observed single-datagram runs, `x20/x27` in the core equal the
-  repeated grooming payload byte (`'Z'` for LAN load, `'Q'` for RX rotation) or
-  payload/OOB-read bytes; the crash instruction is always
-  `ldrh w0,[x20,#18]` at `PC=0x7af300`.
+- The script prints `[+] CRASH INDICATOR: LAN ping <DUT LAN IP> stopped replying`
+  when the crash is observed; an independent second-terminal ping
+  (`sudo ip netns exec lancli ping 192.168.1.1`) also stops replying.
+- WAN80 may stay reachable; do not use WAN ping/TCP as the sole crash indicator.
+- If the script prints `NO CRASH INDICATOR`, or the independent LAN ping keeps
+  replying, no crash occurred on that run; verify the normal LAN→WAN load and
+  rerun the same command once after recovery.
+- Device-side records (`Process Die` in `errorDetectedTimeLog`, core dump,
+  GDB context) are supporting evidence in `artifacts/`; they are not needed for
+  the acceptance check.
 
 4. Recover with a power cycle/smart switch. After a cold power cycle the device
-   RTC may show 2000; this is expected and does not affect the logged crash
-   before the cycle.
+   RTC may show 2000; this is expected and does not affect the result. Confirm
+   recovery by LAN ping replying again (and, if needed, WAN80).
 
-5. Repeat the same single-datagram script only if needed for a missed run.
-   Crash placement depends on active TX mbufs and traffic timing; observed
-   single-datagram runs crashed repeatedly, but the PoC does not claim a
-   deterministic crash on every idle-device attempt. The NAT-T path is the
-   recommended primary validation; GRE is the second entry.
+5. Repeat the same single-datagram script only if a run misses (the script
+   reports `NO CRASH INDICATOR`). Crash placement depends on active in-flight TX
+   mbufs and traffic timing; observed single-datagram runs crashed repeatedly,
+   but the PoC does not claim a deterministic crash on every idle-device
+   attempt. The NAT-T path is the recommended primary validation; GRE is the
+   second entry.
 
 ### 5.5 Validation environment and emulation boundary
 
@@ -496,8 +543,8 @@ md5sum /app/core/dray_dpdk.core
 - Consequently neither the `M_ipv4_do_reassembly` OOB write nor the
   `neta_ppio_get_num_outq_done` TX-completion crash loop exists in the current
   emulation. No QEMU/emulation reproduction is claimed for this case.
-- Dynamic validation, GDB readback, crash cores, and the A/B-style evidence in
-  this repository were collected on the physical device. A rehosting harness or
+- Dynamic validation, GDB readback, crash cores, and the other evidence in this
+  repository were collected on the physical device. A rehosting harness or
   a future Armada-3720 NETA/MUSDK machine model could reproduce parts of the
   memory corruption artificially, but would not be the same full data-plane
   crash path and is not included here.
