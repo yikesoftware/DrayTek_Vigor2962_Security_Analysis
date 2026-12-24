@@ -13,8 +13,9 @@ Each environment should live in its own subdirectory under `emu/` and document:
 
 No emulation artifacts are included yet.
 
-The project's `linux-then-drayos` QEMU environment boots the outer ARM64 Linux
-guest and the DrayOS guest over VirtIO; its DPDK init script is overridden to
+The research workspace's `linux-then-drayos` QEMU environment (not included in
+this repository) boots the outer ARM64 Linux guest and the DrayOS guest over
+VirtIO; its DPDK init script is overridden to
 print `Boot without DPDK (QEMU virt)` and return. QEMU `virt` does not provide the
 Armada-3720 NETA/MUSDK devices, UIO drivers, or MUSDK hugepages, and `dray_dpdk`
 is never started.

@@ -454,8 +454,9 @@ md5sum /app/core/dray_dpdk.core
 
 **This case requires physical hardware for dynamic validation.**
 
-- `emulation/linux-then-drayos` boots an ARM64 Linux guest and a DrayOS guest
-  over QEMU `virt`/VirtIO. Its DPDK init script is overridden to print
+- The research workspace's `emulation/linux-then-drayos` environment (not included
+  in this repository) boots an ARM64 Linux guest and a DrayOS guest over QEMU
+  `virt`/VirtIO. Its DPDK init script is overridden to print
   `Boot without DPDK (QEMU virt)` and return; QEMU `virt` does not provide
   Armada-3720 NETA/MUSDK devices, UIO drivers, `mv_neta_uio`/`mv_sam_uio`, or
   MUSDK hugepages, and `dray_dpdk` is never started.
@@ -556,8 +557,8 @@ the observed single-datagram runs; WAN80 remained reachable.
 ## 9. References
 
 - DrayTek Vigor2962 firmware 4.4.6.4 package (`Vigor2962_v4.4.6.4.zip`) and
-  release note; provenance and hashes recorded under this repository's
-  `Firmwares/` directory and in section 5.1.
+  release note; provenance and hashes recorded in
+  [`Firmwares/README.md`](../../Firmwares/README.md) and section 5.1.
 - RFC 791 — Internet Protocol (IPv4 fragmentation and reassembly).
 - RFC 3947 / RFC 3948 — NAT-Traversal negotiation and UDP encapsulation of ESP
   (UDP port 4500).
