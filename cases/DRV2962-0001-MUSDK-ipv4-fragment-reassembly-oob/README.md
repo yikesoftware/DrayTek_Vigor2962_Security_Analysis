@@ -137,6 +137,26 @@ if it fails, use the Web UI.
 Power-cycle only if Web/LAN/WAN management stays unreachable; logs persist and
 remain downloadable after recovery.
 
+**One-run, no-LAN retry mode (optional).** If the goal is "boot the default-config
+DUT once, run one script, then inspect Web Debug Logs once for a `Process Die`",
+run:
+
+```bash
+sudo python3 poc_natt_rounds.py <TARGET_WAN_IP>
+```
+
+It runs 10 rounds; each round is the normal WAN ARP request/reply load + WAN RX
+rotation + **ONE** NAT-T maxctrl OOB datagram, then repeats (`--attempts`,
+`--attempt-gap` tune it). No LAN observer or LAN load is used, and the wrapper
+does not log in to Web or control power; after it finishes, check Web Debug Logs
+as above. Each round is a single-OOB attempt, so one script run contains multiple
+attempts, not one guaranteed datagram. In fresh-boot validation three 10-round
+runs each produced a new Process Die (32→34, 34→35, 35→37); 5-round runs and a
+shared continuous-ARP load with batch OOB were not reliable (see
+`artifacts/rounds-validation.txt`). This mode is still probabilistic: if no new
+record appears, rerun or use the manual Web flow. Power-cycle is a manual
+recovery/test-harness action, not part of the PoC.
+
 The PoC's three post-trigger LAN pings (`--lan-probe-count`, default 3) are only
 a quick indicator: `CRASH INDICATOR` means LAN was down for those probes; it
 does not prove persistence, and `NO CRASH INDICATOR` does not by itself prove the
@@ -200,10 +220,11 @@ analysis and tested WAN TX alternatives (`artifacts/wan-only-validation.txt`).
 
 ### 3.2 Other scripts
 
-All scripts take the target WAN IP as the only required argument and are run
-from `poc/`; all accept `--print-only` and optional
-`--iface/--src-ip/--src-mac/--dst-mac` overrides. They share
-`musdk_fragment_oob_common.py`.
+Trigger scripts are run from `poc/` and take the target WAN IP as the required
+argument; they accept `--print-only` and optional
+`--iface/--src-ip/--src-mac/--dst-mac` overrides, and share
+`musdk_fragment_oob_common.py`. `poc_natt_rounds.py` adds `--attempts` /
+`--attempt-gap`; `web_crash_log.py` takes `--target` and Web credentials.
 
 | Script | Entry | Purpose | Usage |
 |---|---|---|---|
@@ -213,12 +234,15 @@ from `poc/`; all accept `--print-only` and optional
 | `poc_gre_precise_oob.py` | GRE | Controlled precise OOB write | `sudo python3 poc_gre_precise_oob.py <TARGET_WAN_IP> --oob-len 64` |
 | `poc_natt_max_oob.py` | NAT-T | Max-length / wrap OOB modes | `sudo python3 poc_natt_max_oob.py <TARGET_WAN_IP> --mode maxlen` |
 | `poc_gre_max_oob.py` | GRE | Max-length / wrap OOB modes | `sudo python3 poc_gre_max_oob.py <TARGET_WAN_IP> --mode maxlen` |
+| `poc_natt_rounds.py` | NAT-T | Repeat single-OOB rounds in one run (no LAN observer) | `sudo python3 poc_natt_rounds.py <TARGET_WAN_IP>` |
 | `web_crash_log.py` | Web admin | Print latest dray_dpdk crash record from Debug Logs (optional) | `python3 web_crash_log.py --target <TARGET_WAN_IP>` |
 
 `--mode` accepts `maxlen` (L=65515), `maxctrl` (max write reach; default for
 crash) and `large`. Crash scripts default to ARP-load grooming; `--wan-load none`
 disables it, and `--wan-rate` / `--wan-duration` tune it. `--no-lan-ping`
-disables the optional quick LAN indicator. `web_crash_log.py` requires Web admin
+disables the optional quick LAN indicator. `poc_natt_rounds.py` repeats the
+single-OOB PoC with `--no-lan-ping`; it does not control power or read Web logs.
+`web_crash_log.py` requires Web admin
 credentials at run time (`VIGOR_WEB_USER`/`VIGOR_WEB_PASSWORD` or flags); it is
 for validation, not part of the unauthenticated trigger.
 
@@ -338,6 +362,18 @@ stays inside the pool.
 | UDP service request → reply | no default WAN responder | unavailable |
 | Plain inbound IPv4/UDP (dropped) | RX mbufs only | 45.4k × 1400 B packets + OOB: no crash |
 
+**Why the ~63 KB OOB often does not crash.** The maxctrl write covers only about
+24 adjacent mbufs past the trigger object (write end `head+65763`; pool stride
+`0xA40` ≈ 2.6 KB) inside a >20 MB pktmbuf pool. A fault requires an **active TX
+mbuf** in that window whose `next` field is overwritten with an invalid nonzero
+pointer and later walked by TX completion. ARP replies are short-lived, so high
+ARP pps does not mean many concurrently active TX mbufs; beyond the first 1078
+controlled OOB bytes the written content is source OOB read and may be zero or
+benign. This makes WAN-only single-shot crashes probabilistic and boot/state
+dependent. Per-round ARP timing plus several single-OOB attempts raises the
+chance of at least one crash; a shared long ARP load plus batch OOB did not
+(`artifacts/rounds-validation.txt`).
+
 ### 4.4 GDB confirmation
 
 GDB at `memcpy` call `0x4a31d0` confirmed `x0` (dest), `x2` (len) and readback:
@@ -417,8 +453,11 @@ use GDB for crash validation.
    is 4.4.6.4 and the Web admin UI/HTTPS is reachable. Optionally start a LAN
    ping observer as a quick indicator; it sends ICMP only.
 2. Run `sudo python3 poc/poc_natt_crash.py <TARGET_WAN_IP>` from the case directory
-   (see §3.1). The script starts the WAN ARP load, rotates RX, sends one
-   `maxctrl` datagram, stops the load, and performs three quick LAN probes.
+   (see §3.1) for one attempt, or `sudo python3 poc/poc_natt_rounds.py
+   <TARGET_WAN_IP>` for a one-run at-least-once check (10 rounds, each one OOB,
+   no LAN observer). The single-OOB script starts the WAN ARP load, rotates RX,
+   sends one `maxctrl` datagram, stops the load, and performs three quick LAN
+   probes when an observer is available.
 3. Wait 10–30 s for the monitor to restart `dray_dpdk`; LAN may recover, flap, or
    stay down; WAN80/Web may stay reachable. Capture Web Debug Logs as in §3.1
    (`Diagnostics >> Debug Logs`, or `web_crash_log.py --target <TARGET_WAN_IP>`)
@@ -457,6 +496,7 @@ All artifacts are in `artifacts/`; GDB commands and core decompression are in
 | GRE single-datagram crash | `dray_dpdk-gre-single-crash.core.gz`, `gdb-gre-single-crash.txt` | `Process Die` 20261224_094748; PID 1462→13816; `PC=0x7af300`; `x20/x27=0x41...` |
 | WAN-only single-datagram crash | `dray_dpdk-wan-arp-single-crash.core.gz`, `gdb-wan-arp-single-crash.txt` | WAN ARP groom + one OOB: `Process Die` 20261224_151100; `PC=0x7af300`; `x20/x27=0x44...`; core captured via Web Debug Logs |
 | Web Debug Logs capture | `web-dbglog-single-oob.txt` | Basic Logs archive: new Process Die/monitor lines + newest core; Syslog Explorer is not a crash channel; optional helper prints latest record |
+| WAN-only rounds validation | `rounds-validation.txt` | Single/burst/shared-ARP vs per-round ARP + one OOB: 10-round fresh-boot runs produced new Process Die 3/3; single and batch modes probabilistic |
 | Crash log excerpt | `errorDetectedTimeLog-excerpt.txt` | 4.4.6.4 `dpdk_dies_Process Die` records |
 | WAN-only validation | `wan-only-validation.txt` | ARP-load NAT-T runs vs controls; plain IPv4/UDP and HTTP load results |
 | Third-party repro audit | `third-party-repro-audit.txt` | Fresh-clone README attempts, misses, later crash, transient ping event, coupling checklist, Web Debug Logs correction |
@@ -478,7 +518,10 @@ attempts still missed, so single-attempt success remains probabilistic. Monitor
 a quick indicator; `errorDetectedTimeLog`, the monitor line in `current`, and the
 core from Web Debug Logs are authoritative. Cores were captured with
 `core_pattern=/app/core/%e.core`; Basic Debug Logs includes the newest core, and
-Full Logs includes all cores plus a 10 s capture.
+Full Logs includes all cores plus a 10 s capture. Repeated per-round ARP + one
+OOB (10 rounds in one run, no LAN) produced new Process Die in 3/3 fresh-boot runs;
+single attempts and shared-load batch OOB were not reliable (see
+`artifacts/rounds-validation.txt`).
 
 ## 7. Impact
 

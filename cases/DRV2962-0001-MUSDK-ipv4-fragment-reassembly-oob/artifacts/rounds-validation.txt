@@ -1,0 +1,70 @@
+# WAN-only repeated single-OOB validation — DRV2962-0001
+# Physical Vigor2962, firmware 4.4.6.4, default config.
+# All triggers and checks here used WAN + Web80/Web Debug Logs only; no LAN
+# traffic load and no LAN ping observer was used for crash judgement. The lab's
+# power-switch/power-cycle facility is an external test-harness action only and
+# is not part of the PoC.
+# Crash judgement: new records in errorDetectedTimeLog (`dpdk_dies_Process Die`)
+# and current (`[Monitor] dray_dpdk dies (Process Die)`), generated via Web UI
+# Diagnostics >> Debug Logs (Basic Logs). Counts below are Process Die totals.
+
+## Why one large OOB often misses
+- maxctrl OOB write ends ~head+65763: ~63 KB past the trigger mbuf; with mbuf
+  stride 0xA40 (~2.6 KB) that covers only ~24 adjacent pool objects out of a
+  >20 MB pktmbuf pool.
+- A crash requires a currently active TX mbuf in that window whose `next`
+  metadata is overwritten with an invalid nonzero pointer and then walked by TX
+  completion. ARP replies are short-lived, so active TX density is low; high ARP
+  pps is not the same as many concurrently active TX mbufs. Beyond the first
+  1078 controlled OOB bytes, content comes from source OOB read and may be zero
+  or benign. These factors make one-shot WAN-only crash probabilistic and
+  boot/state dependent.
+
+## Single-OOB / burst experiments (no LAN judgement)
+- One single maxctrl OOB with NO ARP load, no LAN: 1 attempt, Process Die 0
+  (25 -> 25).
+- One single maxctrl OOB with WAN ARP load, no LAN observer: default single
+  attempts in the stable-log runs: 5 attempts, 2 new Process Die (25 -> 26 and
+  29 -> 30); other single attempts missed. Single-attempt WAN-only crash is
+  probabilistic.
+- f1 -> short ARP -> f2 split grooming: gap 0.1 s gave 2/3 hits early, later
+  0/3; gap 0.05 s 1/3; gap 0.2 s and 2 s missed. Highly state/timing sensitive;
+  not adopted.
+- Batch multi-OOB (all f1 then all f2): N=4 and N=8 with ARP load: Process Die
+  0/2; N=16 without ARP: LAN data path failed but no new Process Die (no process
+  restart); N=2/N=4 queued-f1 split multi: 0/2. Batch OOB is not a reliable
+  crash/restart mode.
+- Shared continuous ARP load + 5 or 10 spaced OOB datagrams (rotation before
+  each): 3 fresh-boot runs (5x20k pps, 5x100k pps, 10x100k pps), Process Die
+  0/3 runs. Creating a long-lived "pile" with ARP + firing a batch was not
+  reliable.
+
+## Per-round ARP load + ONE OOB per round (adopted as optional mode)
+- Each round starts the normal WAN ARP request/reply load, rotates WAN RX, sends
+  ONE maxctrl NAT-T OOB datagram (same as the single-datagram PoC), then waits
+  and stops the load; rounds repeat inside one script run. No LAN observer.
+- 5-round runs: shell loop of 5 separate PoC invocations produced 2 new Process
+  Die in one fresh-boot run (30 -> 32); an integrated 5-round run missed once
+  (32 -> 32). 5 rounds is not reliable.
+- 10-round fresh-boot runs, each one script execution then one Web Debug Log
+  check:
+  * run 1: 32 -> 34 (2 new Process Die; latest 20261224_170907_...);
+  * run 2: 34 -> 35 (1 new; latest 20261224_171402_...);
+  * public wrapper `poc/poc_natt_rounds.py` run: 35 -> 37 (2 new; latest
+    20261224_171708_..., monitor line also present).
+  10-round per-round runs produced at least one new Process Die in 3/3
+  fresh-boot runs. This is still probabilistic, not a one-shot guarantee; if a
+  run shows no new Process Die, rerun or use the manual Web Debug Logs flow.
+- Whenever a new Process Die appeared, monitor recorded
+  `[Monitor] dray_dpdk dies (Process Die). Restart dray_dpdk!` and restarted the
+  process; WAN80/Web remained reachable for the Debug Log download. LAN state
+  was not used for judgment and is irrelevant to the WAN-only mode.
+
+## Mode summary
+- One OOB datagram alone: not reliable (no ARP: failed; ARP: probabilistic).
+- Batch/shared ARP + several OOBs in one burst: not reliable (0/3 one-run
+  trials; batch multi-OOB missed or wedged LAN without Process Die).
+- Per-round ARP load + RX rotation + ONE OOB, repeated ~10 rounds in one script:
+  best WAN-only no-LAN mode tested; one script run followed by one Web Debug
+  Logs look showed a new Process Die in 3/3 fresh-boot runs. Each round is still
+  a single OOB datagram; the script run contains multiple attempts.
