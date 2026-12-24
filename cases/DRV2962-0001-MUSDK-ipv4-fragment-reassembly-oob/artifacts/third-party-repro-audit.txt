@@ -1,0 +1,81 @@
+# Third-party reproduction audit — DRV2962-0001
+# Date: 2026-12-24 (lab). Local IPs/interfaces/netns names are replaced by
+# placeholders. Audited public commit: 81b3354 (fresh clone from GitHub).
+#
+# Setup:
+# - Fresh `git clone` of the public repository into an empty directory on a
+#   Linux host with raw-socket privilege.
+# - Physical Vigor2962, firmware 4.4.6.4, default WAN configuration.
+# - Target WAN IP supplied out-of-band (DHCP; not present in the repository).
+# - LAN-side ping observer: pre-existing single local netns on the validation
+#   host (auto-detected by the script). This is an environment prerequisite, not
+#   something provisioned by the repository; see "Coupling findings" below.
+# - Followed README §3.1 exactly:
+#     sudo python3 poc_natt_crash.py <TARGET_WAN_IP>
+
+## Follow-the-README attempts (audited commit 81b3354)
+- Attempt 1 (fresh clone, first boot): `NO CRASH INDICATOR`; independent LAN
+  ping kept replying (26 replies logged); WAN80 reachable; device alive.
+- Attempt 2 (same boot): `NO CRASH INDICATOR`; LAN ping/WAN80 alive.
+- Power cycle, re-obtain WAN IP.
+- Attempt 3 (fresh boot): `NO CRASH INDICATOR`; LAN ping/WAN80 alive.
+- Result: the single-datagram crash is not deterministic on a fresh clone;
+  first attempts can miss.
+
+## Later attempt with continuous LAN monitor (same device, subsequent boot)
+- README command (default ARP load): script reported `CRASH INDICATOR`.
+- Continuous LAN ping monitor: 9 consecutive FAIL probes over ~12 s
+  (persistent loss); WAN80 still reachable; power-cycle recovered LAN.
+- This is a real crash indicator (persistent LAN management loss), not a single
+  lost ping.
+
+## Transient-signal observation
+- One run reported `NO CRASH INDICATOR`; an immediate single external LAN ping
+  failed once, then LAN ping replied again ~2 s later; WAN80 stayed up.
+- Single-ping checks are not sufficient under ARP load; the script now performs
+  3 post-trigger LAN probes (default) and requires all to fail before printing
+  `CRASH INDICATOR`.
+
+## Grooming sensitivity observed during the audit
+- ARP-only load: produced both misses and persistent crashes; timing/boot state
+  matters. Higher ARP rate alone (100k pps) did not make it deterministic.
+- ARP burst between trigger fragments: one 1024-request burst crashed once, but
+  the same burst missed twice after reboot.
+- ARP+TCP SYN combination: produced misses and crashes; not deterministic in
+  the audit.
+- Plain inbound IPv4/UDP (dropped), TCP SYN-only, normal HTTP GET, and HTTPS
+  asset load did not produce crashes in the tested runs (HTTPS load also
+  overloaded WAN Web). These are recorded in wan-only-validation.txt.
+- Control runs with ARP load but no OOB datagram stayed alive.
+
+## Coupling findings (third-party perspective)
+1. LAN observer is effectively required to confirm a crash; WAN80 may stay up.
+   The script's auto-observer only works when the host has a single local LAN
+   netns. A clean third-party host may have none, and a host with multiple
+   netns needs an explicit selection. README now documents
+   `--lan-ping-netns <NETNS> --lan-gw <DUT_LAN_IP>` and `--no-lan-ping` plus an
+   independent LAN ping; observer sends ICMP only (no LAN traffic load).
+2. Current DUT WAN IP is DHCP and external to the repo. The README uses
+   `<TARGET_WAN_IP>`; a tester must obtain it out-of-band and re-read it after a
+   power cycle (the audit re-checked it between attempts).
+3. Validator prerequisites were implicit: Python 3, iproute2 (`ip`), `ping`,
+   raw-socket privilege/sudo. README now lists them.
+4. Crash reproducibility is probabilistic: OOB write is deterministic (GDB), but
+   single-datagram crash needs an active in-flight WAN TX mbuf in the written
+   range. README now requires persistent LAN loss, multi-probe detection,
+   power-cycle/retry and documents the fresh-clone misses; "rerun once" was too
+   strong.
+5. No local interface names, local IPs, netns names, MACs or host paths are
+   required by the README or diagrams; WAN iface/source IP/target MAC are
+   auto-resolved by the PoC; the only required target parameter is the current
+   WAN IP. Evidence PIDs/timestamps are provenance, not prerequisites.
+6. Physical DUT 4.4.6.4 and a power-cycle method are hard prerequisites; current
+   QEMU emulation cannot reproduce the MUSDK/dray_dpdk path.
+
+## Conclusion
+The repository is sufficient to reproduce the OOB write deterministically via the
+GDB/write-primitive scripts, and to reproduce a persistent single-datagram crash
+via the WAN-only ARP-groomed crash PoC, but the WAN-only crash is probabilistic
+and may require several power-cycled attempts. Fresh-clone first-run success is
+not guaranteed. README and script detection were updated after this audit to
+state these prerequisites/caveats and to require persistent LAN loss.

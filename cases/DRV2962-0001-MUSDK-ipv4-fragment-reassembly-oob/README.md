@@ -51,23 +51,30 @@ PoC is in §3.
 
 ## 2. Preconditions
 
-- WAN1 reachable at Layer 2; raw Ethernet injection on the validation host.
+- WAN1 reachable at Layer 2 from a Linux validation host with Python 3,
+  `iproute2` (`ip`), `ping`, and raw-socket privilege (`sudo`).
+- Current DUT WAN IPv4 address (DHCP; obtain it out-of-band and re-check after a
+  power cycle). The repository intentionally contains no lab IP.
 - Firmware 4.4.6.4, default WAN configuration; no authentication, IPsec SA,
   WireGuard peer, or PPTP session required.
 - Crash demo: benign WAN ARP request traffic (sent by the PoC to the DUT WAN IP;
-  the DUT's ARP replies create in-flight WAN TX mbufs), an optional LAN ping
-  observer, and a power-cycle recovery method. ARP is grooming only, not a
-  trigger dependency; no LAN traffic is required.
+  the DUT's ARP replies create in-flight WAN TX mbufs) and power-cycle recovery.
+  ARP is grooming only, not a trigger dependency; no LAN traffic is required.
+- **Crash confirmation needs an independent LAN-side ping observer** (host or
+  interface on the DUT LAN, or a local netns) **or device-side monitor/core
+  access**; WAN80 may remain reachable after the crash. The observer sends only
+  ICMP pings, not traffic load.
 
 ## 3. PoC
 
 ### 3.1 Crash demo (NAT-T, recommended)
 
-Run on the WAN-side Linux validation host; only the target WAN IP is required.
-The script resolves the WAN interface, source IP and target MAC automatically,
-starts a benign WAN ARP-request load (the DUT's ARP replies keep WAN TX mbufs in
-flight), rotates the WAN RX ring, and sends **one** NAT-T `maxctrl` OOB datagram.
-No LAN traffic is generated.
+Run on the WAN-side Linux validation host; only the current target WAN IP is
+required (obtain it from the DUT status/lab; it is DHCP and may change). The
+script resolves the WAN interface, source IP and target MAC automatically, starts
+a benign WAN ARP-request load (the DUT's ARP replies keep WAN TX mbufs in flight),
+rotates the WAN RX ring, and sends **one** NAT-T `maxctrl` OOB datagram. No LAN
+traffic is generated.
 
 ```bash
 cd cases/DRV2962-0001-MUSDK-ipv4-fragment-reassembly-oob/poc
@@ -75,13 +82,17 @@ sudo python3 poc_natt_crash.py <TARGET_WAN_IP>
 ```
 
 A LAN-side ping is required only as an **observer** to confirm the crash; it is
-not used for heap grooming. The script auto-detects an available LAN observer
-netns and pings the DUT LAN IP before/after; otherwise use an independent LAN
-ping or device-side evidence. `--print-only` prints geometry without sending.
+not used for heap grooming. If the validation host has exactly one local netns,
+the script auto-detects it as the observer; use `--lan-ping-netns <NETNS>
+--lan-gw <DUT_LAN_IP>` to select one explicitly, or `--no-lan-ping` with an
+independent LAN ping from another host. `--print-only` prints geometry/plan
+without sending.
 
-**Crash confirmation:** keep an independent LAN-side ping running before the
-trigger; replies stopping means the crash occurred (WAN80 may stay reachable or
-go down). Power-cycle to recover.
+**Crash confirmation:** require **persistent** LAN ping loss, not one lost ping.
+The script performs three post-trigger probes by default (`--lan-probe-count`) and
+prints `CRASH INDICATOR` only when all fail. Keep an independent LAN-side ping
+running as a second indicator; WAN80 may stay reachable or go down. Power-cycle
+to recover.
 
 ```bash
 ping <DUT_LAN_IP>    # from the LAN observer; replies stop = crash
@@ -92,17 +103,24 @@ Trimmed output (validation values replaced with placeholders):
 ```text
 [+] WAN ARP load sent: 42000 requests
 [+] Sent ONE OOB datagram mode=maxctrl ident=0x....
-[+] CRASH INDICATOR: LAN ping <DUT_LAN_IP> stopped replying after trigger (LAN management down). Power-cycle to recover.
+[*] LAN observer probes after trigger: 0/3 replies
+[+] CRASH INDICATOR: LAN ping <DUT_LAN_IP> stopped replying after trigger (persistent loss, 0/3 probes; LAN management down). Power-cycle to recover.
 ```
 
-If `NO CRASH INDICATOR` is printed, the single-datagram placement missed; rerun
-once (no OOB loop in the script). NAT-T is the recommended demo; the GRE entry
-uses the same WAN load and trigger geometry but was less reliable in WAN-only
-single-datagram runs. WAN-only NAT-T validation: 3/3 runs lost LAN ping; the same
-ARP load without the OOB datagram stayed alive (`artifacts/wan-only-validation.txt`).
+**Reproducibility and retry.** The OOB write itself is deterministic (GDB
+confirmation in §4.4), but turning it into a single-datagram crash requires an
+active in-flight WAN TX mbuf inside the overwritten range. ARP-only WAN grooming
+is therefore probabilistic: validation observed both persistent crashes and
+misses, and a fresh-clone audit missed initial attempts before a later attempt
+crashed persistently (`artifacts/third-party-repro-audit.txt`). If the script
+prints `NO CRASH INDICATOR` or intermittent LAN replies: **power-cycle the DUT,
+re-check the current WAN IP, restart the observer, and rerun**; repeat a few
+attempts. A single lost ping is not a crash. NAT-T is the recommended demo; the
+GRE entry uses the same WAN load/trigger geometry but was less reliable in
+WAN-only single-datagram runs.
 
 ARP is used only to keep in-flight WAN TX mbufs active; it is not part of the
-vulnerability trigger or required for the OOB write. See §4.3 for the dependency
+vulnerability trigger or required for the OOB write. See §4.3 for dependency
 analysis and tested WAN TX alternatives (`artifacts/wan-only-validation.txt`).
 
 ### 3.2 Other scripts
@@ -263,11 +281,13 @@ Logs: `artifacts/gdb-natt-precise-oob.txt`,
 ### 5.1 Hardware and setup
 
 - Physical Vigor2962, firmware 4.4.6.4; WAN1 attached to a host with raw packet
-  access; optional LAN-side ping observer; power-cycle switch.
+  access; LAN-side ping observer for crash confirmation; power-cycle switch.
 - Crash precondition: the single OOB datagram only crashes with in-flight WAN TX
   mbufs; the PoC generates them with benign WAN ARP requests to the DUT WAN IP
   (ARP replies are WAN TX) plus WAN RX rotation. ARP is grooming only, not a
-  trigger dependency. No LAN traffic or device configuration change is required.
+  trigger dependency. WAN-only crash placement is probabilistic; retry after a
+  power cycle if the first attempt misses. No LAN traffic or device configuration
+  change is required.
 - Optional device-side GDB/core access is only for evidence in §6; acceptance
   uses the LAN ping observer.
 
@@ -312,15 +332,16 @@ use GDB for crash validation.
 
 ### 5.3 Crash validation
 
-1. Baseline: LAN ping observer replies (e.g. `ping -c1 <DUT_LAN_IP>` from the
-   LAN client; observer only); firmware is 4.4.6.4.
+1. Read the current DUT WAN IP (DHCP; re-check after reboot) and confirm the LAN
+   observer replies (`ping <DUT_LAN_IP>`; observer only) and firmware is 4.4.6.4.
 2. Run `sudo python3 poc/poc_natt_crash.py <TARGET_WAN_IP>` from the case directory
    (see §3.1). The script starts the WAN ARP load, rotates RX, sends one
-   `maxctrl` datagram, stops the load, and pings the LAN observer if available.
-3. Crash indicator: script prints `CRASH INDICATOR` when the LAN observer stops
-   replying; an independent LAN ping also stops. WAN80 may stay up or go down.
-   If `NO CRASH INDICATOR`, rerun once; no OOB loop is used. Without a LAN
-   observer, confirm via an independent LAN ping or device-side evidence.
+   `maxctrl` datagram, stops the load, and performs three LAN observer probes.
+3. Crash indicator: script prints `CRASH INDICATOR` only if all probes fail; an
+   independent LAN ping also stops persistently. WAN80 may stay up or go down.
+   If `NO CRASH INDICATOR` or intermittent replies, power-cycle the DUT, re-read
+   the WAN IP, and retry; the crash placement is probabilistic. No OOB loop is
+   used inside the script.
 4. Power-cycle to recover; LAN ping replies again. A cold boot may set RTC to
    2000, which does not affect the result.
 5. Device-side `Process Die`/core records are supporting evidence only; no
@@ -353,6 +374,7 @@ All artifacts are in `artifacts/`; GDB commands and core decompression are in
 | GRE single-datagram crash | `dray_dpdk-gre-single-crash.core.gz`, `gdb-gre-single-crash.txt` | `Process Die` 20261224_094748; PID 1462→13816; `PC=0x7af300`; `x20/x27=0x41...` |
 | Crash log excerpt | `errorDetectedTimeLog-excerpt.txt` | 4.4.6.4 `dpdk_dies_Process Die` records |
 | WAN-only validation | `wan-only-validation.txt` | ARP-load NAT-T runs vs controls; plain IPv4/UDP and HTTP load results |
+| Third-party repro audit | `third-party-repro-audit.txt` | Fresh-clone README attempts, misses, later persistent crash, transient ping event, coupling checklist |
 | Hashes | `SHA256SUMS` | firmware, `dray_dpdk`, raw/compressed cores, logs, scripts |
 
 Raw cores are 35,106,816 bytes; raw MD5/SHA-256 are in `artifacts/SHA256SUMS`.
@@ -362,8 +384,10 @@ the same site: NAT-T loop `20261224_091907` (`x20/x27=0x46462d30412d3435`),
 NAT-T rerun after RTC reset `20000101_000042` (`x20/x27=0x5151...`), GRE rerun
 `20261224_095614`, and one-command demo `20261224_113608` (PID 1462→2458).
 The NAT-T/GRE single-datagram cores above were collected with earlier LAN-load
-grooming at the same trigger/crash site; the WAN-only ARP-load build reproduced
-the crash indicator (see §3.1 and `artifacts/wan-only-validation.txt`). Monitor
+grooming at the same trigger/crash site. The WAN-only ARP-load build reproduced
+persistent LAN-ping loss in validation, but single-attempt success is
+probabilistic; see §3.1, `artifacts/wan-only-validation.txt` and
+`artifacts/third-party-repro-audit.txt` for attempts, controls and misses. Monitor
 `Process Die` restarts `dray_dpdk` but LAN stayed offline in observed runs; cores
 were captured with `core_pattern=/app/core/%e.core`.
 
