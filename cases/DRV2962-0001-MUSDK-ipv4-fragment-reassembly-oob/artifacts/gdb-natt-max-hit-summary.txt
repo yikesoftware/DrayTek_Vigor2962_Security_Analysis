@@ -8,6 +8,6 @@ mode=maxlen   x0=0x100b1b2ec x1=0x100b1bd24 x2=65515   # 16-bit maximum length
 mode=maxctrl  x0=0x10091b0fc x1=0x100625524 x2=63975   # maximum write reach
 #
 # Repro command (safe on a disposable lab device; does not itself crash when idle):
-#   sudo python3 ../poc/poc_natt_max_oob.py <wan-iface> --mode maxlen
-#   sudo python3 ../poc/poc_natt_max_oob.py <wan-iface> --mode maxctrl
+#   sudo python3 ../poc/poc_natt_max_oob.py <TARGET_WAN_IP> --mode maxlen
+#   sudo python3 ../poc/poc_natt_max_oob.py <TARGET_WAN_IP> --mode maxctrl
 #
