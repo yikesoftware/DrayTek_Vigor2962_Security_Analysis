@@ -1,0 +1,84 @@
+# Web Debug Logs crash capture — DRV2962-0001
+# Physical Vigor2962, firmware 4.4.6.4, default WAN configuration.
+# Trigger: public Poc default (WAN ARP load + WAN RX rotation + ONE NAT-T
+#          maxctrl OOB datagram), single attempt.
+# Validation channel: Web UI HTTPS admin session only, no CLI/console access.
+# Local IPs/interfaces/netns names are not used in this record.
+#
+# 1. Trigger and quick indicator
+#    - Baseline Web Debug Log before the attempt: Process Die entries = 24.
+#    - Script output after trigger: LAN observer probes after trigger: 0/3
+#      replies; quick `CRASH INDICATOR`.
+#    - Continuous LAN ping monitor: OK ..., then FAIL for ~7 s, then OK again;
+#      later LAN failed again. WAN80 and the Web UI on WAN80 stayed reachable even
+#      while LAN management was down.
+#    - Therefore the LAN ping check is only a quick indicator: the monitor
+#      restarted dray_dpdk and LAN management can return. "Persistent LAN loss"
+#      is not a safe requirement for accepting/rejecting a crash.
+#
+# 2. Web Debug Log capture
+#    Web UI: Diagnostics >> Debug Logs >> Basic Logs >> Generate Log >> Download
+#    Basic Logs includes errorDetectedTimeLog, current and the latest coredump
+#    (Full Logs additionally collects all coredumps and a 10 s packet capture).
+#    Generated archive members:
+#      4.4.6.4_<...>_debug-info   (empty version marker)
+#      cmmDbg
+#      current                    (contains [Monitor] dray_dpdk dies ...)
+#      errorDetectedTimeLog       (contains dpdk_dies_Process Die)
+#      newest_CD.tar.gz           (compressed coredump archive)
+#      topSnapshot
+#    newest_CD.tar.gz on this run: ~198,500 bytes compressed; it contains
+#    dray_dpdk.core (35,106,816 bytes raw).
+#
+# 3. New crash records observed after this single OOB datagram
+#    errorDetectedTimeLog (count 24 -> 25):
+#      20261224_151100_00005821_00008862_dpdk_dies_Process Die
+#    current:
+#      20261224_151100_00005821_00008862 [Monitor] dray_dpdk dies (Process Die).
+#      Restart dray_dpdk!
+#    The new records carry the trigger timestamp (device clock 20261224_151100);
+#    the Web Debug Log was generated and downloaded afterwards.
+#
+# 4. Coredump from the Web archive
+#    raw core MD5    e63953688ead91c25eaa51aff51bc8d8
+#    raw core SHA256 3e1fb4b3decf0016f778d396658b9398efd30f04e1fff9ac9b4f1d3950da68a8
+#    GDB: SIGSEGV at PC=0x7af300 (ldrh w0,[x20,#18]); x20/x27=0x4444...
+#    Same crash site as the LAN-groomed single-datagram cores.
+#    Artifacts: dray_dpdk-wan-arp-single-crash.core.gz,
+#               gdb-wan-arp-single-crash.txt
+#
+# 5. Web Syslog Explorer / ordinary Web backend logs
+#    - Web Syslog Explorer was disabled/empty (Enable Web Syslog unchecked); its
+#      page had no dray_dpdk/Process Die/Monitor records.
+#    - Web Syslog is a DrayOS event-syslog channel (User, Firewall, Call,
+#      WAN, VPN); remote syslog was not required for this validation and was not
+#      separately tested. Debug Logs was the verified capture path; it needs
+#      admin login but no special diag mode.
+#    - The Web Debug Log download also worked while LAN was down (accessed via
+#      WAN80), so an independent LAN observer is not required to collect evidence.
+#
+# 6. Tooling
+#    poc/web_crash_log.py automates the same Web admin flow (standard library;
+#    no CLI/console; credentials supplied at run time, never stored):
+#      export VIGOR_WEB_USER=admin
+#      export VIGOR_WEB_PASSWORD='<WEB_ADMIN_PASSWORD>'
+#      python3 poc/web_crash_log.py --target <TARGET_WAN_IP> --out /tmp/base.tar
+#      # note Process Die count N from the output; run PoC; wait 10-30 s; then:
+#      python3 poc/web_crash_log.py --target <TARGET_WAN_IP> \
+#          --baseline-count N --out /tmp/after.tar
+#    Exit 0 / "PASS" means a new Process Die record was captured. Example on this
+#    run: "Process Die=25", latest 20261224_151100..., "PASS: Process Die count
+#    increased 24 -> 25", newest_CD.tar.gz 198,500 bytes, dray_dpdk.core
+#    35,106,816 bytes raw.
+#    After a cold power cycle the same records/archive persisted (RTC reset to
+#    2000); a second helper run with --baseline-count 25 returned FAIL/exit 2 as
+#    expected, confirming no accidental new-crash false positive.
+#
+# 7. Notes
+#    - The OOB write itself remains deterministic (GDB precise/max); the
+#      single-datagram crash is probabilistic with ARP-only WAN grooming.
+#    - Older WAN-only/multi-OOB test runs left multiple Process Die entries in
+#      errorDetectedTimeLog; Web Debug Logs resolve the earlier ambiguity of
+#      "LAN flapping" observations (real Process Die records were present).
+#    - Web admin credentials are a validator prerequisite only; they are not
+#      attacker-controlled and are not part of the unauthenticated WAN trigger.

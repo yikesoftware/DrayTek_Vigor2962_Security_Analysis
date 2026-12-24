@@ -88,3 +88,43 @@ state these prerequisites/caveats and to require persistent LAN loss.
 - Confirms that even with the updated multi-probe detector, a single fresh-clone
   attempt can still miss; retries after a power cycle are required for the
   WAN-only crash PoC. The OOB write itself remains deterministic.
+
+## Web Debug Logs validation (later, same device)
+- Goal: replace LAN-ping-only crash indication with the DUT's own captured
+  evidence, using only the standard Web admin UI (no CLI/console channel).
+- Baseline Web Debug Log before the run: 24 `dpdk_dies_Process Die` records.
+- Trigger: one public-PoC attempt (WAN ARP load + RX rotation + ONE NAT-T
+  maxctrl OOB datagram). Quick script indicator: LAN probes 0/3.
+- Continuous LAN ping: OK -> FAIL for about 7 s -> OK; later FAIL again.
+  WAN80 and the Web UI remained reachable, including while LAN was down.
+  A real crash occurred even though LAN management later returned: monitor
+  auto-restarts dray_dpdk. Therefore "persistent LAN loss" is not a valid
+  acceptance prerequisite and single/multi-probe ping is only a quick indicator.
+- Web UI Diagnostics >> Debug Logs >> Basic Logs >> Generate Log >> Download
+  succeeded. The archive contained errorDetectedTimeLog, current,
+  newest_CD.tar.gz (core) and other diagnostic files.
+  New records after trigger:
+    errorDetectedTimeLog: 20261224_151100_..._dpdk_dies_Process Die (24 -> 25)
+    current: 20261224_151100_... [Monitor] dray_dpdk dies (Process Die).
+             Restart dray_dpdk!
+  Core: SIGSEGV PC=0x7af300, x20/x27=0x4444...; raw MD5
+  e63953688ead91c25eaa51aff51bc8d8. See artifacts/web-dbglog-single-oob.txt,
+  gdb-wan-arp-single-crash.txt and dray_dpdk-wan-arp-single-crash.core.gz.
+- Web Syslog Explorer was disabled/empty and is a DrayOS event-syslog channel
+  (User/Firewall/Call/WAN/VPN); it did not contain the crash record. The crash
+  record is in the Debug Logs files above; no special diag mode was required.
+- Web Debug Log generation/download also worked via WAN80 while LAN was down.
+- Tooling added: poc/web_crash_log.py automates the Web admin login, Basic/Full
+  Debug Log generation, download and summary (Process Die count, latest monitor
+  line, coredump). Credentials are supplied at run time, never stored.
+- Correction to earlier audit text: "LAN observer is required" and
+  "power-cycle to recover" were too strong. Authoritative confirmation is Web
+  Debug Logs (admin prerequisite; not attacker-facing); LAN ping is optional
+  quick observation; monitor may restore LAN; power-cycle only if management
+  stays unreachable. Logs persist and remain downloadable after recovery.
+- The errorDetectedTimeLog also contains multiple Process Die records from the
+  earlier WAN-only ARP/multi-OOB runs, confirming those LAN-flapping events
+  included real dray_dpdk crashes/restarts rather than only a data-plane wedge.
+- Trigger reliability is unchanged: one single-OOB WAN-ARP attempt crashed in
+  this run, but earlier fresh-clone attempts missed; placement remains
+  probabilistic. Web Debug Logs make each attempt's outcome unambiguous.

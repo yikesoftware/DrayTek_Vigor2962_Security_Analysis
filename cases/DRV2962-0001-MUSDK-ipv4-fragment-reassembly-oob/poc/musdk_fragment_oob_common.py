@@ -17,7 +17,10 @@ address and target MAC are discovered automatically (route lookup, neighbour
 table, ARP); use --iface/--src-ip/--src-mac/--dst-mac only to override them.
 Crash grooming uses benign WAN ARP requests to the DUT WAN IP (its ARP replies
 create in-flight WAN TX mbufs) plus WAN RX rotation; a LAN-side ping, if
-available, is used only as an optional crash observer.
+available, is used only as a quick crash indicator. It is not authoritative:
+the DUT monitor auto-restarts dray_dpdk and LAN management may return. For
+authoritative crash confirmation use the Web admin UI Diagnostics >> Debug Logs
+(see web_crash_log.py and README §3.1); no CLI/console channel is used.
 """
 
 import argparse
@@ -541,7 +544,7 @@ def ping_lan(netns: str, gw: str, timeout: int = 1) -> bool:
 
 
 def _find_lan_observer(preferred: str = None):
-    """Return a netns usable as optional LAN ping observer (auto if unambiguous)."""
+    """Return a netns usable as a quick LAN ping observer (auto if unambiguous)."""
     nets = _netns_list()
     if not nets:
         return None
@@ -603,13 +606,13 @@ def run_crash(entry: str):
     parser.add_argument("--after-spray-delay", type=float, default=0.15)
     parser.add_argument("--post-delay", type=float, default=1.5)
     parser.add_argument("--lan-ping-netns", default=None,
-                        help="optional local netns used only as a LAN ping observer")
+                        help="optional local netns used only as a quick LAN ping observer")
     parser.add_argument("--lan-gw", default=None,
                         help="optional DUT LAN IP for observer ping (default: from observer route)")
     parser.add_argument("--no-lan-ping", action="store_true",
                         help="disable the optional LAN ping observer check")
     parser.add_argument("--lan-probe-count", type=int, default=3,
-                        help="LAN observer pings after trigger (default: 3)")
+                        help="quick LAN observer pings after trigger (default: 3)")
     parser.add_argument("--lan-probe-interval", type=float, default=0.5,
                         help="seconds between post-trigger LAN pings (default: 0.5)")
     args = parser.parse_args()
@@ -631,7 +634,8 @@ def run_crash(entry: str):
         print("[*] WAN load: disabled (--wan-load none)")
     print(f"[*] WAN RX rotation: {args.rx_spray} benign frames from {args.spray_src_ip}; "
           f"trigger: ONE {entry.upper()} {args.mode} OOB datagram")
-    print("[*] No LAN traffic is generated; the LAN ping is observer-only.")
+    print("[*] No LAN traffic is generated; LAN ping, if any, is only a quick "
+          "indicator (verify via Web Debug Logs).")
     if args.print_only:
         print("[*] --print-only: nothing sent, no WAN load started")
         return
@@ -644,13 +648,13 @@ def run_crash(entry: str):
             observer_gw = args.lan_gw or _netns_default_gw(observer)
             if observer_gw and ping_lan(observer, observer_gw):
                 print(f"[*] LAN observer baseline OK: {observer_gw} replies from {observer} "
-                      f"(observer only; no LAN load)")
+                      f"(quick indicator only; no LAN load)")
             else:
                 print(f"[*] LAN observer {observer} unusable; skipping automatic ping check")
                 observer = None
         else:
-            print("[*] No LAN observer netns found; confirm crash with an independent "
-                  "LAN ping or device-side evidence")
+            print("[*] No LAN observer netns found; confirm via Web Debug Logs "
+                  "(Diagnostics >> Debug Logs) and/or an independent LAN ping")
     else:
         print("[*] LAN observer disabled (--no-lan-ping)")
 
@@ -706,27 +710,30 @@ def run_crash(entry: str):
         print(f"[*] LAN observer probes after trigger: {replies}/{probes} replies")
         if replies == 0:
             crash_indicator = True
-            print(f"[+] CRASH INDICATOR: LAN ping {observer_gw} stopped replying after trigger "
-                  f"(persistent loss, {replies}/{probes} probes; LAN management down). "
-                  f"Power-cycle to recover.")
+            print(f"[+] CRASH INDICATOR (quick): LAN ping {observer_gw} stopped replying "
+                  f"after trigger ({replies}/{probes} probes). The monitor may restart "
+                  f"dray_dpdk and LAN may return; confirm via Web Diagnostics >> Debug Logs "
+                  f"or a core. Power-cycle only if management stays down.")
         elif replies == probes:
             crash_indicator = False
             print(f"[-] NO CRASH INDICATOR: LAN ping {observer_gw} still replies after trigger; "
-                  f"the single-datagram crash may have missed. Power-cycle and retry "
-                  f"(see README); the OOB write itself is confirmed separately by GDB.")
+                  f"this attempt may have missed or the DUT may have auto-restarted before "
+                  f"the probes. Confirm via Web Debug Logs if exact status is needed.")
         else:
-            print(f"[!] LAN observer intermittent ({replies}/{probes} replies); not a confirmed "
-                  f"crash. Re-run after power-cycle and check persistent loss.")
+            print(f"[!] LAN observer intermittent ({replies}/{probes} replies); a crash/restart "
+                  f"is possible. Wait, then confirm via Web Debug Logs; do not rely on ping.")
     else:
-        print("[*] Automatic LAN ping unavailable; WAN80 may stay up after the crash. "
-              "Confirm with an independent LAN ping (persistent loss) or device-side evidence.")
+        print("[*] Automatic LAN ping unavailable; LAN ping is only a quick indicator. "
+              "Confirm via Web Debug Logs (admin) and/or a core; WAN80 may stay up.")
     if crash_indicator:
-        print("[+] Done: crash indicated by persistent loss of LAN ping.")
+        print("[+] Done: LAN loss observed; verify crash via Web Debug Logs "
+              "(Process Die / core).")
     elif crash_indicator is False:
-        print("[+] Done: no crash confirmed by LAN ping; power-cycle and retry.")
+        print("[+] Done: no LAN loss observed in these probes; check Web Debug Logs "
+              "and retry if there is no new Process Die.")
     else:
-        print("[+] Done: WAN-only trigger sent; confirm crash with an independent LAN ping "
-              "or device-side evidence.")
+        print("[+] Done: WAN-only trigger sent; confirm via Web Debug Logs and/or an "
+              "independent LAN ping.")
 
 
 __all__ = ["build_fragments", "run_precise", "run_max", "run_crash"]

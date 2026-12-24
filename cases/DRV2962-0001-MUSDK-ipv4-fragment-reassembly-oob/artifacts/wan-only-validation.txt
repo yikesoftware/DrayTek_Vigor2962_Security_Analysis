@@ -37,3 +37,17 @@ IPv4/UDP packets that are dropped create only RX mbufs and did not crash the
 device. In the default configuration, benign WAN ARP request/reply traffic is
 the most reliable WAN-only TX-mbuf grooming source tested; TCP/HTTP WAN TX
 sources exist but were not sufficient in these tests.
+
+## Web Debug Logs confirmation (later audit run)
+- Single public PoC attempt (WAN ARP load + RX rotation + one NAT-T maxctrl OOB
+  datagram) produced a new `20261224_151100_..._dpdk_dies_Process Die` record
+  and monitor line `[Monitor] dray_dpdk dies (Process Die). Restart dray_dpdk!`.
+- Web UI Diagnostics >> Debug Logs (Basic Logs) captured errorDetectedTimeLog,
+  current and `newest_CD.tar.gz`; the core shows SIGSEGV PC=0x7af300 with
+  x20/x27=0x4444... (same crash site). See `web-dbglog-single-oob.txt`,
+  `dray_dpdk-wan-arp-single-crash.core.gz` and `gdb-wan-arp-single-crash.txt`.
+- LAN ping probes were 0/3 at trigger but LAN returned about 7 s later (monitor
+  auto-restart), then failed again; WAN80/Web stayed reachable. LAN ping is only
+  a quick indicator; Web Debug Logs (or core) are authoritative.
+- Earlier WAN-only/multi-OOB runs also left multiple Process Die records; log
+  evidence resolves the earlier ambiguity of LAN-flapping observations.

@@ -9,3 +9,6 @@
 20261224_094748_00005821_00008862_dpdk_dies_Process Die
 20261224_095614_00005821_00008862_dpdk_dies_Process Die
 20261224_113608_00005821_00008862_dpdk_dies_Process Die
+20261224_151100_00005821_00008862_dpdk_dies_Process Die
+# 20261224_151100: captured via Web UI Diagnostics >> Debug Logs (Basic Logs)
+# after ONE WAN-only ARP-groomed OOB datagram; see web-dbglog-single-oob.txt.
