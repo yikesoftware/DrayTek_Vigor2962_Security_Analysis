@@ -38,8 +38,9 @@ mbuf, enabling targeted corruption of adjacent pktmbuf metadata subject to pool
 layout/grooming. PoCs: [`poc/poc_natt_precise_oob.py`](poc/poc_natt_precise_oob.py),
 [`poc/poc_gre_precise_oob.py`](poc/poc_gre_precise_oob.py).
 
-With normal in-flight WAN TX mbufs (generated in the PoC by benign WAN ARP
-request/reply traffic), one `maxctrl` NAT-T datagram crashes `dray_dpdk`: monitor
+With normal in-flight WAN TX mbufs (groomed in the PoC by benign WAN ARP
+request/reply traffic; the OOB trigger itself requires only the two WAN
+fragments), one `maxctrl` NAT-T datagram crashes `dray_dpdk`: monitor
 logs `Process Die`, LAN management goes offline, WAN80 may stay reachable or go
 down; power cycle recovers. RCE is not demonstrated; confirmed impact is OOB
 write plus remote process DoS.
@@ -55,7 +56,8 @@ PoC is in §3.
   WireGuard peer, or PPTP session required.
 - Crash demo: benign WAN ARP request traffic (sent by the PoC to the DUT WAN IP;
   the DUT's ARP replies create in-flight WAN TX mbufs), an optional LAN ping
-  observer, and a power-cycle recovery method. No LAN traffic is required.
+  observer, and a power-cycle recovery method. ARP is grooming only, not a
+  trigger dependency; no LAN traffic is required.
 
 ## 3. PoC
 
@@ -82,7 +84,7 @@ trigger; replies stopping means the crash occurred (WAN80 may stay reachable or
 go down). Power-cycle to recover.
 
 ```bash
-ping <DUT_LAN_IP>    # from the LAN-side client; replies stop = crash
+ping <DUT_LAN_IP>    # from the LAN observer; replies stop = crash
 ```
 
 Trimmed output (validation values replaced with placeholders):
@@ -96,14 +98,12 @@ Trimmed output (validation values replaced with placeholders):
 If `NO CRASH INDICATOR` is printed, the single-datagram placement missed; rerun
 once (no OOB loop in the script). NAT-T is the recommended demo; the GRE entry
 uses the same WAN load and trigger geometry but was less reliable in WAN-only
-single-datagram runs.
+single-datagram runs. WAN-only NAT-T validation: 3/3 runs lost LAN ping; the same
+ARP load without the OOB datagram stayed alive (`artifacts/wan-only-validation.txt`).
 
-**Why ARP for the WAN load:** the crash needs active WAN TX mbufs. Plain inbound
-IPv4/UDP packets that the DUT drops allocate only RX mbufs and did not trigger
-the crash in testing; default WAN exposes no ICMP echo or UDP reply service for a
-pure-IP request/reply load. TCP SYN-ACK/HTTP and ARP replies are the available
-WAN TX sources; ARP reply traffic gave the most reliable single-datagram crash.
-See `artifacts/wan-only-validation.txt`.
+ARP is used only to keep in-flight WAN TX mbufs active; it is not part of the
+vulnerability trigger or required for the OOB write. See §4.3 for the dependency
+analysis and tested WAN TX alternatives (`artifacts/wan-only-validation.txt`).
 
 ### 3.2 Other scripts
 
@@ -211,6 +211,37 @@ benign WAN ARP requests (DUT ARP replies are WAN TX) and WAN RX rotation, then
 sends one OOB datagram. An idle single datagram may not fault because the write
 stays inside the pool.
 
+**ARP load: purpose and dependency.**
+
+- **Not a trigger dependency.** ARP is not parsed by `M_ipv4_do_reassembly` and
+  is not needed to reach the OOB write. The two WAN IPv4 fragments alone reach
+  the vulnerable `memcpy`; `poc_natt_precise_oob.py` / `poc_gre_precise_oob.py`
+  and the GDB readback in §4.4 send no ARP load (at most one-shot target-MAC
+  resolution) and still execute the `memcpy`/OOB. ARP does not change `T1`,
+  `L`, `v5` or `dest`.
+- **Grooming only.** A single datagram becomes an observable crash only when an
+  active in-flight WAN TX mbuf lies in the overwritten range, so TX completion
+  follows the corrupted `next`. The PoC sends benign ARP requests to the DUT WAN
+  IP; the DUT's normal ARP replies are WAN TX mbufs and keep those objects
+  active while the one OOB datagram is sent. No device config, LAN traffic, or
+  malformed ARP is involved.
+- **If ARP/WAN TX is absent.** The OOB write still happens; an idle single
+  datagram may not crash because the 63 KB write stays inside the ~21 MB pool.
+  Any normal WAN TX traffic (management replies, TCP services, existing
+  forwarding) can provide the same in-flight objects. The ARP load is simply
+  the deterministic, WAN-only way the PoC creates them.
+- **Why not plain IPv4?** Default WAN has no accessible ICMP echo or UDP reply
+  service, and inbound plain IPv4/UDP packets that are dropped allocate only RX
+  mbufs. Tested WAN TX sources:
+
+| WAN TX source | Default available | WAN-only test result |
+|---|---|---|
+| ARP request → ARP reply | yes | 20k pps × 2.5 s + one OOB: NAT-T crash 3/3; same load without OOB stayed alive |
+| TCP SYN → SYN-ACK / HTTP response | yes | 2k/10k/30k pps SYN and 264 HTTP requests tested; no crash in these runs |
+| ICMP echo → echo reply | no (WAN ping filtered) | unavailable |
+| UDP service request → reply | no default WAN responder | unavailable |
+| Plain inbound IPv4/UDP (dropped) | RX mbufs only | 45.4k × 1400 B packets + OOB: no crash |
+
 ### 4.4 GDB confirmation
 
 GDB at `memcpy` call `0x4a31d0` confirmed `x0` (dest), `x2` (len) and readback:
@@ -235,8 +266,8 @@ Logs: `artifacts/gdb-natt-precise-oob.txt`,
   access; optional LAN-side ping observer; power-cycle switch.
 - Crash precondition: the single OOB datagram only crashes with in-flight WAN TX
   mbufs; the PoC generates them with benign WAN ARP requests to the DUT WAN IP
-  (ARP replies are WAN TX) plus WAN RX rotation. No LAN traffic or device
-  configuration change is required.
+  (ARP replies are WAN TX) plus WAN RX rotation. ARP is grooming only, not a
+  trigger dependency. No LAN traffic or device configuration change is required.
 - Optional device-side GDB/core access is only for evidence in §6; acceptance
   uses the LAN ping observer.
 
@@ -341,9 +372,9 @@ were captured with `core_pattern=/app/core/%e.core`.
 - Unauthenticated WAN OOB write in `dray_dpdk`, default config, via NAT-T
   UDP/4500 or GRE proto47/`0x880b`; configured IPsec/WireGuard share the function.
 - One `maxctrl` datagram plus normal in-flight WAN TX mbufs (e.g. WAN ARP
-  request/reply traffic) crashes `dray_dpdk`: `SIGSEGV` at `0x7af300`,
-  `Process Die`, LAN management offline, WAN80 possibly up or down; power cycle
-  required.
+  request/reply grooming; not part of the trigger) crashes `dray_dpdk`:
+  `SIGSEGV` at `0x7af300`, `Process Die`, LAN management offline, WAN80 possibly
+  up or down; power cycle required.
 - Primitive: up to 1462 fully controlled bytes at `head+2176` (precise), or up to
   ~63 KB OOB via `uint16` wrap; destination is relative to the mbuf pool, not an
   arbitrary address.
@@ -365,7 +396,7 @@ were captured with `core_pattern=/app/core/%e.core`.
 
 - DrayTek Vigor2962 4.4.6.4 firmware and release note; hashes and extraction
   notes in [`Firmwares/README.md`](../../Firmwares/README.md).
-- RFC 791 (IPv4 fragmentation/reassembly), RFC 3948 (NAT-T UDP encapsulation),
-  RFC 2637 (PPTP GRE), RFC 2784 (GRE).
+- RFC 791 (IPv4 fragmentation/reassembly), RFC 826 (ARP), RFC 3948 (NAT-T
+  UDP encapsulation), RFC 2637 (PPTP GRE), RFC 2784 (GRE).
 - DPDK `rte_mbuf`/mempool and Marvell MUSDK NETA documentation.
 - Case catalog: [`../../CATALOG.md`](../../CATALOG.md).
