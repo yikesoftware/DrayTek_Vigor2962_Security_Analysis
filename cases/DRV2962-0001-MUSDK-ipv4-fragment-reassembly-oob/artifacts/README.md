@@ -37,9 +37,9 @@ verified against the originals. The `dray_dpdk` binary is extracted from
 
 With Web admin access, `Diagnostics >> Debug Logs >> Basic Logs >> Generate Log
 >> Download` produces a `dbglog.tar` that includes `errorDetectedTimeLog`,
-`current`, and the newest coredump. `poc/web_crash_log.py` automates the same
-Web admin flow and summarizes Process Die/monitor/core data; it never uses a
-CLI/console channel and takes credentials at run time only.
+`current`, and the newest coredump. The optional `poc/web_crash_log.py` automates
+the same Web admin flow and prints the latest Process Die/monitor line; it never
+uses a CLI/console channel and takes credentials at run time only.
 
 ## GDB commands used for crash context
 

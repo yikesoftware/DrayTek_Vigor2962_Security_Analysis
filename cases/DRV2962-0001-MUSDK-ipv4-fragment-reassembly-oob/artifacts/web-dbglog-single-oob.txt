@@ -58,21 +58,21 @@
 #      WAN80), so an independent LAN observer is not required to collect evidence.
 #
 # 6. Tooling
-#    poc/web_crash_log.py automates the same Web admin flow (standard library;
-#    no CLI/console; credentials supplied at run time, never stored):
+#    The optional poc/web_crash_log.py automates the same Web admin flow
+#    (standard library; no CLI/console; credentials supplied at run time, never
+#    stored) and prints only the latest crash/monitor record:
 #      export VIGOR_WEB_USER=admin
 #      export VIGOR_WEB_PASSWORD='<WEB_ADMIN_PASSWORD>'
-#      python3 poc/web_crash_log.py --target <TARGET_WAN_IP> --out /tmp/base.tar
-#      # note Process Die count N from the output; run PoC; wait 10-30 s; then:
-#      python3 poc/web_crash_log.py --target <TARGET_WAN_IP> \
-#          --baseline-count N --out /tmp/after.tar
-#    Exit 0 / "PASS" means a new Process Die record was captured. Example on this
-#    run: "Process Die=25", latest 20261224_151100..., "PASS: Process Die count
-#    increased 24 -> 25", newest_CD.tar.gz 198,500 bytes, dray_dpdk.core
-#    35,106,816 bytes raw.
-#    After a cold power cycle the same records/archive persisted (RTC reset to
-#    2000); a second helper run with --baseline-count 25 returned FAIL/exit 2 as
-#    expected, confirming no accidental new-crash false positive.
+#      python3 poc/web_crash_log.py --target <TARGET_WAN_IP>
+#    Example output on this case:
+#      Latest dray_dpdk crash record:
+#        20261224_151100_00005821_00008862_dpdk_dies_Process Die
+#      Latest monitor line:
+#        20261224_151100_00005821_00008862 [Monitor] dray_dpdk dies (Process Die). Restart dray_dpdk!
+#    The full archive (newest_CD.tar.gz 198,500 bytes; dray_dpdk.core
+#    35,106,816 bytes raw) is available through the manual Debug Logs download.
+#    After a cold power cycle the same records/archive persisted and the helper
+#    still printed 20261224_151100 as the latest crash record (RTC reset to 2000).
 #
 # 7. Notes
 #    - The OOB write itself remains deterministic (GDB precise/max); the

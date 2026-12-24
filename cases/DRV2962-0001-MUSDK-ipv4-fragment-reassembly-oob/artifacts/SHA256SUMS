@@ -7,7 +7,7 @@ c294f094ea20ee59f23c4aa991b74b84b7f45b2ee0b51716e6b7fd25a64b6594  dray_dpdk
 29e4a89451b7556ccb9905ba280271eed9b586dff6583bd848968689ed60499e  raw core: dray_dpdk.core (GRE single-datagram; LAN-load groom) (raw md5 919b784ffff249441fa2f6babc536b9e)
 3e1fb4b3decf0016f778d396658b9398efd30f04e1fff9ac9b4f1d3950da68a8  raw core: dray_dpdk.core (NAT-T single-datagram; WAN ARP groom, Web Debug Log capture) (raw md5 e63953688ead91c25eaa51aff51bc8d8)
 # Committed evidence artifacts
-3157d5883250e7acef436c58a6d84ab9dff820f6727add5e1c315b5f11b37c31  artifacts/README.md
+20ae20204eb19e8d9231efcc3bb2d7e5db0dad50efd08f3a0192179c197eaba6  artifacts/README.md
 6ae8f25699de8d695ba8068bbebca14e1fa4a6fdd938d5ad9b81f93bc842d67f  artifacts/dray_dpdk-gre-single-crash.core.gz
 90e1d0ba371b99f8ecbcd3cdc6c416b6d412cea239ea19e17f1024081206d8e6  artifacts/dray_dpdk-natt-single-crash.core.gz
 f628b03128c92afa6aa2c4eea5b1dbaee8d6923e6e3511d11f33b39537fe4215  artifacts/dray_dpdk-wan-arp-single-crash.core.gz
@@ -20,7 +20,7 @@ ddfe78232732cc8994a7e096309bdf7b2de4da6a921e3935184cd85e334973ea  artifacts/gdb-
 14d76c7d2bc4fc9f49e87815b1f8e11b347fdba18dcbd46752fcd680631c74f8  artifacts/gdb-wan-arp-single-crash.txt
 9d6ad08807d234189b24a014583abacef8b2a5ec8c6eb05475be4f9c98d0529f  artifacts/third-party-repro-audit.txt
 d33a81d05f582742696d8bae4db55ebc3a3b23906ab67296380bf795616574ea  artifacts/wan-only-validation.txt
-a46aec958955a6f64a13cd78942a10e5bea20677ee409bce32f861d5ed1a2ade  artifacts/web-dbglog-single-oob.txt
+0ca6961479052ae06da8f58e1dbecd0d0f91108a4e0e0f82fe6c9cb95f959daa  artifacts/web-dbglog-single-oob.txt
 # PoC scripts (for convenience)
 07003ae78e4197ae5c2bfbf6d0a6550f9a98926180095701ee1f3351d86854ed  poc/musdk_fragment_oob_common.py
 9fa2939dd9abbae63e680420e4ffb8a15df871db322a4a3b43ad0401c8214466  poc/poc_gre_crash.py
@@ -29,4 +29,4 @@ ae65bc8d39d47a7ca71e16962ceaab867fef8a14870c25ea60f955499f95d67f  poc/poc_gre_pr
 5063c6dd1be2956813b6ceb2e6e033ce7c1c3956afb165685384e972dc84f258  poc/poc_natt_crash.py
 b6ddd60035ce72f06de5c00d2e7a87d22a6fb87cf2148f7f3216640fd47bbf2f  poc/poc_natt_max_oob.py
 ec0c66fe26b82a930800dfa7f62ef9f4c71dfa6bbcf3298e4f89965377cf6d46  poc/poc_natt_precise_oob.py
-0ba5743b316f7a5e7b4b3a85a892d4648774facf919096920bbb66485e23dbdf  poc/web_crash_log.py
+698ef8f85a31673a4987696c4a9f3af1c2225474bf6930ecf37530e3ae6d6b0d  poc/web_crash_log.py
