@@ -40,8 +40,8 @@ DATA_ROOM = 0x880
 OOB_START = DATA_OFF + 20 + (DATA_ROOM - DATA_OFF - 20)  # 2176
 
 # Placeholders used only when --print-only cannot detect the environment.
-FALLBACK_IFACE = "enp5s0"
-FALLBACK_SRC_IP = "192.168.8.102"
+FALLBACK_IFACE = "eth0"
+FALLBACK_SRC_IP = "192.0.2.1"
 FALLBACK_DST_MAC = "02:00:00:00:00:02"
 FALLBACK_SRC_MAC = "02:00:00:00:00:01"
 
@@ -427,7 +427,7 @@ def print_geometry(info):
 
 def add_frame_args(p):
     p.add_argument("target_ip", metavar="TARGET_WAN_IP",
-                   help="target WAN IPv4 address (for example 192.168.8.105)")
+                   help="target WAN IPv4 address (for example 192.0.2.10)")
     p.add_argument("--iface", default=None,
                    help="WAN-side raw Ethernet interface; auto-detected from route if omitted")
     p.add_argument("--src-ip", default=None,
