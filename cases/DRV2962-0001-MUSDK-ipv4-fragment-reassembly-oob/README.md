@@ -51,9 +51,10 @@ is not demonstrated; confirmed impact is OOB write plus remote process DoS.
 A single WAN-only OOB attempt is probabilistic because the ~63 KB write must
 cover an active in-flight TX mbuf. For a one-run acceptance flow, §3.1's
 `poc_natt_rounds.py` repeats single-OOB rounds (default 10) in one script
-execution; three fresh-boot 10-round runs each produced at least one new
-`Process Die` (3/3), followed by one Web Debug Log check. The OOB write itself is
-deterministic; the single-datagram trigger remains probabilistic.
+execution; four fresh-boot 10-round runs (including a fresh-clone README run)
+each produced at least one new `Process Die`, followed by one Web Debug Log
+check. The OOB write itself is deterministic; the single-datagram trigger remains
+probabilistic.
 
 Dynamic validation used physical 4.4.6.4 hardware; current QEMU emulation lacks
 MUSDK/`dray_dpdk` and cannot reproduce this chain (see §5.4). Copy-paste
@@ -129,13 +130,14 @@ Debug Logs and find a new `dray_dpdk` `Process Die` record.
    the single-OOB flow in §3.2 with the manual log flow below). Success is "at
    least once" in this run sequence, not a guaranteed single attempt.
 
-**Fresh-boot validation.** Three 10-round fresh-boot runs, each one script
+**Fresh-boot validation.** Four 10-round fresh-boot runs, each one script
 execution followed by one Web Debug Log check, produced new Process Die records
-(counts 32→34, 34→35, 35→37; latest `20261224_170907`, `20261224_171402`,
-`20261224_171708`). Five rounds and a shared continuous-ARP load with batch OOB
-were not reliable; see `artifacts/rounds-validation.txt`. Still probabilistic:
-rerun if no new record appears. WAN80/Web stayed reachable for the log download;
-no LAN was used.
+(counts 32→34, 34→35, 35→37, 37→41; latest `20261224_170907`, `20261224_171402`,
+`20261224_171708`, `20261224_173302`). The last run was a fresh clone following
+this README from scratch (`artifacts/fresh-clone-closure.txt`). Five rounds and a
+shared continuous-ARP load with batch OOB were not reliable; see
+`artifacts/rounds-validation.txt`. Still probabilistic: rerun if no new record
+appears. WAN80/Web stayed reachable for the log download; no LAN was used.
 
 **Manual Web Debug Logs (no helper).**
 
@@ -476,9 +478,9 @@ use GDB for crash validation.
    Logs persist and can be downloaded after recovery. A cold boot may set RTC to
    2000, which does not affect the result.
 5. The 10-round one-run flow is probabilistic, not 100%: fresh-boot validation
-   produced a new Process Die in 3/3 runs; if a run misses, retry and re-check
-   logs. A single OOB attempt is less reliable; see §4.3 and
-   `artifacts/rounds-validation.txt`.
+   produced a new Process Die in 4/4 runs (including a fresh-clone README run);
+   if a run misses, retry and re-check logs. A single OOB attempt is less
+   reliable; see §4.3 and `artifacts/rounds-validation.txt`.
 
 ### 5.4 Emulation boundary
 
@@ -507,7 +509,8 @@ All artifacts are in `artifacts/`; GDB commands and core decompression are in
 | GRE single-datagram crash | `dray_dpdk-gre-single-crash.core.gz`, `gdb-gre-single-crash.txt` | `Process Die` 20261224_094748; PID 1462→13816; `PC=0x7af300`; `x20/x27=0x41...` |
 | WAN-only single-datagram crash | `dray_dpdk-wan-arp-single-crash.core.gz`, `gdb-wan-arp-single-crash.txt` | WAN ARP groom + one OOB: `Process Die` 20261224_151100; `PC=0x7af300`; `x20/x27=0x44...`; core captured via Web Debug Logs |
 | Web Debug Logs capture | `web-dbglog-single-oob.txt` | Basic Logs archive: new Process Die/monitor lines + newest core; Syslog Explorer is not a crash channel; optional helper prints latest record |
-| WAN-only rounds validation | `rounds-validation.txt` | Single/burst/shared-ARP vs per-round ARP + one OOB: 10-round fresh-boot runs produced new Process Die 3/3; single and batch modes probabilistic |
+| WAN-only rounds validation | `rounds-validation.txt` | Single/burst/shared-ARP vs per-round ARP + one OOB: 10-round fresh-boot runs produced new Process Die 4/4; single and batch modes probabilistic |
+| Fresh-clone closure | `fresh-clone-closure.txt` | Fresh clone at README commit `d6818a7`, WAN-only, no LAN observer: one 10-round run changed Process Die 37→41; first run succeeded |
 | Crash log excerpt | `errorDetectedTimeLog-excerpt.txt` | 4.4.6.4 `dpdk_dies_Process Die` records |
 | WAN-only validation | `wan-only-validation.txt` | ARP-load NAT-T runs vs controls; plain IPv4/UDP and HTTP load results |
 | Third-party repro audit | `third-party-repro-audit.txt` | Fresh-clone README attempts, misses, later crash, transient ping event, coupling checklist, Web Debug Logs correction |
@@ -530,8 +533,9 @@ a quick indicator; `errorDetectedTimeLog`, the monitor line in `current`, and th
 core from Web Debug Logs are authoritative. Cores were captured with
 `core_pattern=/app/core/%e.core`; Basic Debug Logs includes the newest core, and
 Full Logs includes all cores plus a 10 s capture. Repeated per-round ARP + one
-OOB (10 rounds in one run, no LAN) produced new Process Die in 3/3 fresh-boot runs;
-single attempts and shared-load batch OOB were not reliable (see
+OOB (10 rounds in one run, no LAN) produced new Process Die in 4/4 fresh-boot runs,
+including a fresh-clone README run (`artifacts/fresh-clone-closure.txt`); single
+attempts and shared-load batch OOB were not reliable (see
 `artifacts/rounds-validation.txt`).
 
 ## 7. Impact

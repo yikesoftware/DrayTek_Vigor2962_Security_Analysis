@@ -1,0 +1,46 @@
+# Fresh-clone README reproduction — closure record
+# Case: DRV2962-0001 (physical Vigor2962, firmware 4.4.6.4, default config)
+# Tested public commit: d6818a7 ("Restructure README around one-run Web-log
+# reproduction flow"). The repository was freshly cloned from GitHub into an
+# empty directory; no lab-local scripts or earlier working copy were used.
+# Followed README §2 and §3.1 from the repository root/case directory.
+# A local lab power-cycle harness was used only to reboot the DUT before the test;
+# it is external to the repository and is not referenced by the PoC (no
+# power-control code, credentials, or API in the repository).
+# Network: WAN only. No LAN traffic was sent and no LAN observer/ping was used
+# for boot readiness or crash judgement; WAN HTTPS Web was used for readiness
+# and Web Debug Log verification. Current WAN IP supplied out-of-band.
+# Crash judgement: Web UI Diagnostics >> Debug Logs via the optional helper
+# (same Web admin flow; no CLI/console).
+#
+# Baseline before trigger:
+#   python3 poc/web_crash_log.py --target <TARGET_WAN_IP>
+#   Latest dray_dpdk crash record:
+#     20261224_171708_00005821_00008862_dpdk_dies_Process Die
+#   Latest monitor line (same timestamp)
+#   Process Die count via Web Debug Logs: 37
+#
+# One-run command from README §3.1, fresh clone:
+#   sudo python3 poc/poc_natt_rounds.py <TARGET_WAN_IP>
+#   -> 10 rounds; each round WAN ARP load + RX rotation + ONE NAT-T maxctrl OOB;
+#      no LAN observer/load; wrapper exit 0, no retries.
+#
+# After trigger, same helper:
+#   Latest dray_dpdk crash record:
+#     20261224_173302_00005821_00008862_dpdk_dies_Process Die
+#   Latest monitor line:
+#     20261224_173302_00005821_00008862 [Monitor] dray_dpdk dies (Process Die).
+#     Restart dray_dpdk!
+#   Process Die count via Web Debug Logs: 37 -> 41 (4 new records)
+#
+# Result: closed-loop reproduction succeeded on the first 10-round run from a
+# fresh clone following README, with WAN only. No retry was needed. The run is
+# one script execution but contains 10 single-OOB attempts; a single OOB attempt
+# remains probabilistic (see rounds-validation.txt). If a run shows no newer
+# Process Die, README says to rerun and re-check Web Debug Logs.
+#
+# Artifacts/README steps used:
+# - baseline/after latest crash via poc/web_crash_log.py (optional helper;
+#   Web admin only)
+# - manual Web UI equivalent: Diagnostics >> Debug Logs >> Basic Logs >>
+#   Generate Log >> Download, inspect errorDetectedTimeLog/current.

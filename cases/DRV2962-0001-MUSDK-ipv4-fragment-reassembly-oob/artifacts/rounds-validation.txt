@@ -51,8 +51,11 @@
   * run 1: 32 -> 34 (2 new Process Die; latest 20261224_170907_...);
   * run 2: 34 -> 35 (1 new; latest 20261224_171402_...);
   * public wrapper `poc/poc_natt_rounds.py` run: 35 -> 37 (2 new; latest
-    20261224_171708_..., monitor line also present).
-  10-round per-round runs produced at least one new Process Die in 3/3
+    20261224_171708_..., monitor line also present);
+  * fresh-clone README run (commit d6818a7, WAN only, no LAN observer):
+    37 -> 41 (4 new; latest 20261224_173302_...; helper baseline/after and
+    monitor line; or see `fresh-clone-closure.txt`).
+  10-round per-round runs produced at least one new Process Die in 4/4
   fresh-boot runs. This is still probabilistic, not a one-shot guarantee; if a
   run shows no new Process Die, rerun or use the manual Web Debug Logs flow.
 - Whenever a new Process Die appeared, monitor recorded
@@ -66,5 +69,5 @@
   trials; batch multi-OOB missed or wedged LAN without Process Die).
 - Per-round ARP load + RX rotation + ONE OOB, repeated ~10 rounds in one script:
   best WAN-only no-LAN mode tested; one script run followed by one Web Debug
-  Logs look showed a new Process Die in 3/3 fresh-boot runs. Each round is still
+  Logs look showed a new Process Die in 4/4 fresh-boot runs. Each round is still
   a single OOB datagram; the script run contains multiple attempts.

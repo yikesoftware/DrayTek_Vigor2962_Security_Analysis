@@ -19,7 +19,8 @@ firmware 4.4.6.4** (dray_dpdk md5 `6ad56a7fa8207212f6a60a7b72ef9ae3`).
 | `errorDetectedTimeLog-excerpt.txt` | Excerpt of 4.4.6.4 `dpdk_dies_Process Die` records from `/app/core/errorDetectedTimeLog`. |
 | `wan-only-validation.txt` | WAN-only grooming validation: ARP-load NAT-T crashes vs control, GRE misses, plain IPv4/UDP, TCP SYN, HTTP load results, and Web Debug Logs confirmation. |
 | `web-dbglog-single-oob.txt` | Web UI Diagnostics >> Debug Logs capture of a single WAN-only OOB crash: new Process Die/monitor lines, core manifest, LAN recovery, Syslog Explorer limitation, helper usage. |
-| `rounds-validation.txt` | WAN-only, no-LAN repeated-attempt validation: single/no-ARP, shared-ARP batch, and per-round ARP + one OOB (10-round fresh-boot runs produced new Process Die 3/3). |
+| `rounds-validation.txt` | WAN-only, no-LAN repeated-attempt validation: single/no-ARP, shared-ARP batch, and per-round ARP + one OOB (10-round fresh-boot runs produced new Process Die 4/4). |
+| `fresh-clone-closure.txt` | Fresh-clone README reproduction closure: one-run command, WAN only/no LAN, baseline latest 171708 → after 173302, Process Die 37→41, first run succeeded. |
 | `third-party-repro-audit.txt` | Fresh-clone README reproduction audit: attempts/misses, persistent crash observation, transient-ping caveat, and environment-coupling checklist. |
 | `SHA256SUMS` | SHA-256 for firmware/target binary, raw and compressed cores, and evidence text. |
 
